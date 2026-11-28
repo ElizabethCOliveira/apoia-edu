@@ -4542,7 +4542,7 @@ export function registerApiRoutes(app: Express): void {
         updatedAt: now,
       };
       state.documents.unshift(newDoc);
-      res.status(201).json({ document: newDoc, aiUsed: false, aiGateNotice: null });
+      res.status(201).json({ document: newDoc, aiUsed: false, aiGateNotice: res.locals.aiFallbackNotice || null });
     } catch (err: any) {
       res.status(500).json({ error: err?.message || 'Erro ao gerar minuta na demonstração.' });
     }

@@ -29,7 +29,18 @@ app.use((req, res, next) => {
   const generation = req.method === 'POST' &&
     (['/api/demo/activities/generate', '/api/demo/documents/generate'].includes(req.path) || refinement);
   if (!generation || (refinement ? req.body?.useAi === false : req.body?.useAi !== true)) return next();
+  // Documentos oficiais têm geração completa sem IA: em vez de bloquear o jurado, gera sem IA e avisa.
+  const isDocument = req.path === '/api/demo/documents/generate';
+  const withoutAi = (notice: string) => {
+    req.body.useAi = false;
+    res.locals.aiFallbackNotice = notice;
+    next();
+  };
   if (!(process.env.GEMINI_API_KEY || process.env.gemini) || (process.env.GEMINI_API_KEY || process.env.gemini) === 'MY_GEMINI_API_KEY') {
+    if (isDocument) {
+      withoutAi('Minuta gerada sem IA (a IA não está disponível neste ambiente). Os campos vêm das fontes e dos documentos já registrados.');
+      return;
+    }
     res.status(503).json({ error: 'A chave Gemini ainda não foi configurada na Vercel. Você pode desmarcar a opção de IA para explorar os exemplos.' });
     return;
   }
@@ -43,6 +54,10 @@ app.use((req, res, next) => {
   }
   const visitor = req.ip || 'unknown';
   if (calls >= 30 || (visitors.get(visitor) || 0) >= 6 || inFlight >= 2) {
+    if (isDocument) {
+      withoutAi('Minuta gerada sem IA (limite temporário de uso da IA na demonstração). Os campos vêm das fontes e dos documentos já registrados.');
+      return;
+    }
     res.setHeader('Retry-After', inFlight >= 2 ? '30' : String(Math.ceil((windowStart + 3600000 - now) / 1000)));
     res.status(429).json({ error: 'Limite temporário da demonstração atingido. Aguarde para gerar novamente ou explore as atividades prontas.' });
     return;

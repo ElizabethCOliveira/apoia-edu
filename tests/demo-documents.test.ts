@@ -195,3 +195,30 @@ describe('teste guiado: dados fictícios geram PAEE e PEI do 2º bimestre', () =
     expect(field('pei_habilidades')?.value || '').not.toContain('EF05CI06');
   });
 });
+
+describe('demo pública sem chave da IA', () => {
+  it('gera o documento sem IA e avisa, em vez de bloquear o teste guiado', async () => {
+    const saved = { key: process.env.GEMINI_API_KEY, alt: process.env.gemini };
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.gemini;
+    try {
+      const agent = request.agent(app);
+      const state = await agent.get('/api/demo/state?profile=teacher');
+      const clara = state.body.students.find((s: { displayName: string }) => /Clara/.test(s.displayName));
+      const gen = await agent.post('/api/demo/documents/generate').send({
+        studentId: clara.id,
+        docType: 'pei',
+        builtInTemplateKey: 'pei_anexo_iv.docx',
+        subject: 'Ciências',
+        bimester: '2º Bimestre',
+        schoolYear: '2026',
+        useAi: true,
+      });
+      expect(gen.status).toBe(201);
+      expect(gen.body.aiGateNotice).toMatch(/sem IA/);
+    } finally {
+      if (saved.key !== undefined) process.env.GEMINI_API_KEY = saved.key;
+      if (saved.alt !== undefined) process.env.gemini = saved.alt;
+    }
+  });
+});
