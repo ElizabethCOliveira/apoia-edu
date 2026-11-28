@@ -115,6 +115,14 @@ Os modelos e a base legal usados no ApoIA.Edu vêm de fontes oficiais. Pesquisam
 
 Os PDFs foram publicados com autorização da proprietária e sem metadados pessoais (autoria, datas e propriedades internas removidas). Texto, número de páginas e aparência foram preservados e conferidos.
 
+### O que o professor precisa enviar
+
+Os documentos de apoio já cadastrados não bastam para gerar o PEI.
+
+| Documento | O que enviar, além do que já está na plataforma |
+| --- | --- |
+| PEI | O **currículo do bimestre**, com as habilidades, os conteúdos e as demais informações do período. Sem ele, o PEI não tem de onde tirar os objetivos da disciplina. |
+
 ---
 
 ## Arquitetura
