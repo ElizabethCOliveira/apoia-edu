@@ -319,11 +319,11 @@ export async function exportActivityToA4Jpegs(
       if (includeAnswerKey && exercises.length > 0) {
         const keyPage = createPage(2);
         keyPage.ctx.fillStyle = '#0B1E3B';
-        keyPage.ctx.font = 'bold 28px Poppins, sans-serif';
+        keyPage.ctx.font = 'bold 28px "Plus Jakarta Sans", sans-serif';
         keyPage.y = wrapCanvasText(keyPage.ctx, 'GABARITO SEPARADO (USO DO PROFESSOR)', M, keyPage.y, contentW, 36) + 24;
         for (const ex of exercises) {
           keyPage.ctx.fillStyle = '#0F172A';
-          keyPage.ctx.font = '21px Inter, sans-serif';
+          keyPage.ctx.font = '21px "DM Sans", sans-serif';
           keyPage.y = wrapCanvasText(keyPage.ctx, `${ex.number}. ${ex.title}: ${ex.answerKey}`, M, keyPage.y, contentW, 30) + 16;
         }
         outPages.push(keyPage.canvas);
@@ -336,14 +336,17 @@ export async function exportActivityToA4Jpegs(
 
   const isNonLiterate = activity.literacyStage === 'alfabetizacao_inicial';
   const fmt = (txt: string) => (isNonLiterate ? txt.toUpperCase() : txt);
+  const scaleFactor =
+    activity.content.fontSizeScale === 'ampliado' ? 1.24 : activity.content.fontSizeScale === 'grande' ? 1.12 : 1;
+  const fs = (base: number) => Math.round(base * scaleFactor);
 
   let cur = createPage(1);
   let pageCount = 1;
 
   // Title
   cur.ctx.fillStyle = '#0B1E3B';
-  cur.ctx.font = 'bold 30px Poppins, sans-serif';
-  cur.y = wrapCanvasText(cur.ctx, fmt(activity.title), M, cur.y, contentW, 38) + 12;
+  cur.ctx.font = `bold ${fs(30)}px "Plus Jakarta Sans", sans-serif`;
+  cur.y = wrapCanvasText(cur.ctx, fmt(activity.title), M, cur.y, contentW, fs(38)) + 12;
 
   // School / Teacher / Student / Subject A4 Header Box
   cur.ctx.strokeStyle = '#0B1E3B';
@@ -357,7 +360,7 @@ export async function exportActivityToA4Jpegs(
   cur.ctx.stroke();
 
   cur.ctx.fillStyle = '#0F172A';
-  cur.ctx.font = '20px Inter, sans-serif';
+  cur.ctx.font = '20px "DM Sans", sans-serif';
   cur.ctx.fillText(fmt(`Escola: ${activity.content.schoolHeader || '________________'}`), M + 14, cur.y + 34);
   cur.ctx.fillText(fmt(`Componente: ${activity.content.subjectHeader}`), M + contentW / 2 + 14, cur.y + 34);
   cur.ctx.fillText(fmt(`Professor(a): ${activity.content.teacherHeader || '________________'}`), M + 14, cur.y + 88);
@@ -366,8 +369,8 @@ export async function exportActivityToA4Jpegs(
 
   if (activity.content.brailleOrLibrasNote) {
     cur.ctx.fillStyle = '#1E293B';
-    cur.ctx.font = '18px Inter, sans-serif';
-    cur.y = wrapCanvasText(cur.ctx, fmt(`Acessibilidade: ${activity.content.brailleOrLibrasNote}`), M, cur.y, contentW, 26) + 18;
+    cur.ctx.font = `${fs(18)}px "DM Sans", sans-serif`;
+    cur.y = wrapCanvasText(cur.ctx, fmt(`Acessibilidade: ${activity.content.brailleOrLibrasNote}`), M, cur.y, contentW, fs(26)) + 18;
   }
 
   const exercises = activity.content.exercises || [];
@@ -387,12 +390,12 @@ export async function exportActivityToA4Jpegs(
     }
 
     cur.ctx.fillStyle = '#0B1E3B';
-    cur.ctx.font = 'bold 24px Poppins, sans-serif';
-    cur.y = wrapCanvasText(cur.ctx, fmt(`${ex.number}. ${ex.title}`), M, cur.y, contentW, 32) + 6;
+    cur.ctx.font = `bold ${fs(24)}px "Plus Jakarta Sans", sans-serif`;
+    cur.y = wrapCanvasText(cur.ctx, fmt(`${ex.number}. ${ex.title}`), M, cur.y, contentW, fs(32)) + 6;
 
     cur.ctx.fillStyle = '#0F172A';
-    cur.ctx.font = '21px Inter, sans-serif';
-    cur.y = wrapCanvasText(cur.ctx, fmt(ex.instruction), M, cur.y, contentW, 30) + 12;
+    cur.ctx.font = `${fs(21)}px "DM Sans", sans-serif`;
+    cur.y = wrapCanvasText(cur.ctx, fmt(ex.instruction), M, cur.y, contentW, fs(30)) + 12;
 
     if (ex.visualAidSpec && ex.visualAidSpec.type !== 'nenhum') {
       const preImg = preloadedMap.get(ex.number) || null;
@@ -406,8 +409,8 @@ export async function exportActivityToA4Jpegs(
 
     for (const item of ex.items) {
       cur.ctx.fillStyle = '#1E293B';
-      cur.ctx.font = '20px Inter, sans-serif';
-      cur.y = wrapCanvasText(cur.ctx, fmt(`• ${item}`), M + 16, cur.y, contentW - 16, 28) + 6;
+      cur.ctx.font = `${fs(20)}px "DM Sans", sans-serif`;
+      cur.y = wrapCanvasText(cur.ctx, fmt(`• ${item}`), M + 16, cur.y, contentW - 16, fs(28)) + 6;
     }
 
     for (let l = 0; l < (ex.responseLines || 2); l++) {
@@ -426,11 +429,11 @@ export async function exportActivityToA4Jpegs(
     pageCount++;
     cur = createPage(pageCount);
     cur.ctx.fillStyle = '#0B1E3B';
-    cur.ctx.font = 'bold 28px Poppins, sans-serif';
+    cur.ctx.font = 'bold 28px "Plus Jakarta Sans", sans-serif';
     cur.y = wrapCanvasText(cur.ctx, 'GABARITO SEPARADO (USO DO PROFESSOR)', M, cur.y, contentW, 36) + 24;
     for (const ex of exercises) {
       cur.ctx.fillStyle = '#0F172A';
-      cur.ctx.font = '21px Inter, sans-serif';
+      cur.ctx.font = '21px "DM Sans", sans-serif';
       cur.y = wrapCanvasText(cur.ctx, `${ex.number}. ${ex.title}: ${ex.answerKey}`, M, cur.y, contentW, 30) + 16;
     }
   }

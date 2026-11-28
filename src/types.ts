@@ -321,6 +321,16 @@ export type ActivityKind = 'atividade' | 'plano_de_aula';
 export type LiteracyStage = 'alfabetizado' | 'alfabetizacao_inicial';
 export type AccessibilityMode = 'padrao' | 'braille' | 'libras' | 'tatil_auditivo';
 
+export type ImageStylePreference =
+  | 'automatico'
+  | 'fotografias_realistas'
+  | 'ilustracoes_realistas'
+  | 'ilustracoes_simplificadas'
+  | 'pictogramas_caa'
+  | 'sem_imagens';
+
+export type WorksheetFontScale = 'normal' | 'grande' | 'ampliado';
+
 export type VisualAidType =
   | 'figura_geometrica'
   | 'sistema_solar'
@@ -352,9 +362,33 @@ export interface ActivityExercise {
     cards?: VisualAidCard[];
     imageUrl?: string;
     imagePrompt?: string;
+    altText?: string;
+    imageStyleUsed?: ImageStylePreference;
+    imageGenerationNotice?: string;
+    sourcePageUrl?: string;
   };
   responseLines: number;
   answerKey: string;
+}
+
+export interface WebReferenceItem {
+  title: string;
+  url: string;
+  consultedAt: string;
+  snippet: string;
+  domain: string;
+  sourceCategory: 'oficial_legislacao' | 'instituicao_educacional' | 'referencia_educacional';
+}
+
+export type ImageBankSourceName = 'Pexels' | 'CK-12' | 'Wikimedia Commons' | 'Pixabay' | 'Unsplash';
+
+export interface ImageBankCandidate {
+  title: string;
+  imageUrl: string;
+  pageUrl: string;
+  sourceName: ImageBankSourceName;
+  altText: string;
+  consultedAt: string;
 }
 
 export interface ActivityContent {
@@ -367,6 +401,12 @@ export interface ActivityContent {
   accessibilityStrategies: string[];
   paeeSupportsApplied: string[];
   usedSources: string[];
+  webReferences?: WebReferenceItem[];
+  webReferenceNotice?: string;
+  imageStylePreference?: ImageStylePreference;
+  imageGenerationWarning?: string;
+  fontSizeScale?: WorksheetFontScale;
+  reducedVisuals?: boolean;
   teacherGuidance: {
     before: string;
     during: string;
@@ -418,6 +458,17 @@ export interface PedagogicalActivity {
   createdByUserId: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface RecentWorkspaceItem {
+  id: string;
+  itemType: 'atividade' | 'plano_de_aula' | 'estudo_de_caso' | 'paee' | 'pei';
+  title: string;
+  subtitle: string;
+  studentId: string;
+  studentDisplayName: string;
+  updatedAt: string;
+  versionNumber: number;
 }
 
 export interface ApplicationFeedback {

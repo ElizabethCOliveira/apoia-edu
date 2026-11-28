@@ -294,6 +294,23 @@ CREATE TABLE IF NOT EXISTS student_transfers (
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
   FOREIGN KEY (from_workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS web_reference_cache (
+  query_hash TEXT PRIMARY KEY,
+  normalized_query TEXT NOT NULL,
+  results_json TEXT NOT NULL,
+  consulted_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS web_reference_rate_limits (
+  id TEXT PRIMARY KEY,
+  user_key TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_web_ref_rate_user_time
+  ON web_reference_rate_limits (user_key, created_at);
 `);
 
 // Safe migrations for existing SQLite databases created before LumiNext user governance columns

@@ -26,6 +26,7 @@ import type {
   PedagogicalActivity,
   Student,
 } from '../src/types.ts';
+import { isAllowedImageAssetUrl } from './firecrawlService.ts';
 
 function getTextFromXmlNode(node: any): string {
   if (!node) return '';
@@ -908,26 +909,49 @@ export async function buildActivityDocx(
         })
       );
       if (ex.visualAidSpec && ex.visualAidSpec.type !== 'nenhum') {
+        let embeddedImgBuf: Buffer | null = null;
+        let embeddedImgType: 'png' | 'jpg' = 'jpg';
+
         if (ex.visualAidSpec.imageUrl && ex.visualAidSpec.imageUrl.startsWith('data:image/')) {
           const match = ex.visualAidSpec.imageUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i);
           if (match) {
-            const rawExt = match[1].toLowerCase();
-            const imgType = rawExt === 'png' ? 'png' : 'jpg';
-            const imgBuf = Buffer.from(match[2], 'base64');
-            children.push(
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 80, after: 80 },
-                children: [
-                  new ImageRun({
-                    data: imgBuf,
-                    type: imgType,
-                    transformation: { width: 420, height: 315 },
-                  }),
-                ],
-              })
-            );
+            embeddedImgType = match[1].toLowerCase() === 'png' ? 'png' : 'jpg';
+            embeddedImgBuf = Buffer.from(match[2], 'base64');
           }
+        } else if (ex.visualAidSpec.imageUrl && isAllowedImageAssetUrl(ex.visualAidSpec.imageUrl)) {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 8000);
+          try {
+            const imgRes = await fetch(ex.visualAidSpec.imageUrl, { signal: ctrl.signal });
+            const ctype = (imgRes.headers.get('content-type') || '').toLowerCase();
+            if (imgRes.ok && (ctype.includes('image/jpeg') || ctype.includes('image/png') || ctype.includes('image/jpg'))) {
+              const arrBuf = await imgRes.arrayBuffer();
+              if (arrBuf.byteLength > 0 && arrBuf.byteLength <= 4 * 1024 * 1024) {
+                embeddedImgBuf = Buffer.from(arrBuf);
+                embeddedImgType = ctype.includes('png') ? 'png' : 'jpg';
+              }
+            }
+          } catch {
+            // Gracefully skip external image embedding if temporarily unreachable
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+
+        if (embeddedImgBuf) {
+          children.push(
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { before: 80, after: 80 },
+              children: [
+                new ImageRun({
+                  data: embeddedImgBuf,
+                  type: embeddedImgType,
+                  transformation: { width: 420, height: 315 },
+                }),
+              ],
+            })
+          );
         }
         children.push(
           new Paragraph({
@@ -1005,10 +1029,31 @@ export async function buildActivityDocx(
     })
   );
   children.push(new Paragraph({ children: [new TextRun({ text: `Objetivo Adaptado: ${c.adaptedObjective}`, size: 22 })] }));
-  children.push(new Paragraph({ children: [new TextRun({ text: `Habilidade / Referência: ${c.curriculumSkill}`, size: 22 })] }));
+  children.push(new Paragraph({ children: [new TextRun({ text: `Habilidade / Conteúdo da turma (BNCC): ${c.curriculumSkill}`, size: 22 })] }));
   children.push(new Paragraph({ spacing: { before: 100 }, children: [new TextRun({ text: `Antes da atividade: ${c.teacherGuidance.before}`, size: 22 })] }));
   children.push(new Paragraph({ spacing: { before: 60 }, children: [new TextRun({ text: `Durante a atividade: ${c.teacherGuidance.during}`, size: 22 })] }));
   children.push(new Paragraph({ spacing: { before: 60 }, children: [new TextRun({ text: `Após a atividade: ${c.teacherGuidance.after}`, size: 22 })] }));
+
+  if (c.webReferences && c.webReferences.length > 0) {
+    children.push(
+      new Paragraph({
+        spacing: { before: 160, after: 80 },
+        children: [new TextRun({ text: 'REFERÊNCIAS EXTERNAS CONSULTADAS', bold: true, size: 22, color: '0B1E3B' })],
+      })
+    );
+    for (const ref of c.webReferences) {
+      const dt = ref.consultedAt ? new Date(ref.consultedAt).toLocaleDateString('pt-BR') : '';
+      children.push(
+        new Paragraph({
+          spacing: { after: 60 },
+          children: [
+            new TextRun({ text: `• ${ref.title}`, bold: true, size: 20 }),
+            new TextRun({ text: ` — ${ref.url}${dt ? ` (consultado em ${dt})` : ''}`, size: 20 }),
+          ],
+        })
+      );
+    }
+  }
 
   if (includeAnswerKey && c.exercises && c.exercises.length > 0) {
     children.push(new Paragraph({ children: [new PageBreak()] }));

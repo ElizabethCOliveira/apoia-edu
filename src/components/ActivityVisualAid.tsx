@@ -397,11 +397,12 @@ export const ActivityVisualAid: React.FC<ActivityVisualAidProps> = ({
 
   if (spec.imageUrl) {
     return (
-      <div className="my-3.5 p-4 rounded-xl border-2 border-[#0B1E3B]/20 bg-white space-y-3">
+      <figure className="my-3.5 p-4 rounded-xl border border-slate-300 bg-white space-y-3">
         <div className="flex justify-center bg-white rounded-lg p-1">
           <img
             src={spec.imageUrl}
-            alt={fmt(spec.caption || 'Ilustração didática da atividade')}
+            alt={spec.altText || fmt(spec.caption || 'Imagem didática da atividade')}
+            referrerPolicy="no-referrer"
             className="w-full max-w-[520px] max-h-[340px] object-contain rounded-lg border border-slate-200 bg-white block"
           />
         </div>
@@ -410,7 +411,7 @@ export const ActivityVisualAid: React.FC<ActivityVisualAidProps> = ({
             {spec.cards.slice(0, 4).map((card, idx) => (
               <div
                 key={idx}
-                className="px-3 py-1.5 rounded-lg border border-[#2B7DE9]/40 bg-[#F2F7FF] text-xs font-semibold text-[#0B1E3B]"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-[#F6F8FB] text-xs font-semibold text-[#0B1E3B]"
               >
                 <span>{fmt(card.label)}</span>
                 {card.sublabel ? <span className="text-slate-600 font-normal"> · {fmt(card.sublabel)}</span> : null}
@@ -418,23 +419,46 @@ export const ActivityVisualAid: React.FC<ActivityVisualAidProps> = ({
             ))}
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/80 text-xs text-slate-600">
+        <figcaption className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200 text-xs text-slate-600">
           <span>
-            <strong>{fmt(spec.caption)}</strong>
+            <strong className="text-[#0B1E3B]">{fmt(spec.caption)}</strong>
             {spec.sourceCitation ? ` · ${fmt(spec.sourceCitation)}` : ''}
           </span>
-        </div>
+          {spec.sourcePageUrl && /^https?:\/\//i.test(spec.sourcePageUrl) && (
+            <a
+              href={spec.sourcePageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="no-print text-[#1558B0] font-semibold hover:underline"
+            >
+              Ver fonte original
+            </a>
+          )}
+        </figcaption>
+        {spec.altText && (
+          <p className="no-print text-xs text-slate-600 bg-slate-50 border border-slate-200 px-3 py-2 rounded-lg">
+            <strong className="text-[#0B1E3B]">Descrição alternativa (acessibilidade):</strong> {spec.altText}
+          </p>
+        )}
         {spec.teacherInsertionNote && (
           <p className="text-xs text-[#0B1E3B] font-medium bg-[#E6F0FD]/70 px-3 py-1.5 rounded-lg">
             {fmt(spec.teacherInsertionNote)}
           </p>
         )}
-      </div>
+      </figure>
     );
   }
 
   return (
-    <div className="my-3.5 p-4 rounded-xl border-2 border-[#0B1E3B]/20 bg-[#F8FAFC] space-y-3">
+    <div className="my-3.5 p-4 rounded-xl border border-slate-300 bg-[#F8FAFC] space-y-3">
+      {spec.imageGenerationNotice && (
+        <div
+          role="status"
+          className="no-print p-3 rounded-lg border border-[#F59E0B] bg-[#FEF3C7] text-xs text-[#78350F]"
+        >
+          <strong>Aviso sobre imagem por IA:</strong> {spec.imageGenerationNotice}
+        </div>
+      )}
       {spec.type === 'sistema_solar' && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {(cards.length >= 2 && cards.some((c) => /sol|terra|lua|marte|saturno|jupiter|planeta/i.test(c.label))

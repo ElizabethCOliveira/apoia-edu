@@ -970,22 +970,27 @@ export const SchoolAdminModal: React.FC<SchoolAdminModalProps> = ({
             {/* Downloadable Reference Blank Templates */}
             <div className="border-t border-slate-200 pt-4">
               <h4 className="font-display text-sm font-bold text-[#0B1E3B] mb-2">
-                Modelos institucionais de referência (para testes e conferência de preservação)
+                Modelos institucionais oficiais para baixar
               </h4>
               <div className="flex flex-wrap gap-2.5 text-xs">
                 {[
-                  ['estudo_de_caso.docx', 'ANEXO II – Estudo de Caso (.docx)'],
+                  ['pei_anexo_iv.docx', 'ANEXO IV – PEI (.docx editável)'],
+                  ['pei_anexo_iv.pdf', 'ANEXO IV – PEI (.pdf oficial)'],
+                  ['paee_anexo_iii.docx', 'ANEXO III – PAEE (.docx editável)'],
+                  ['paee_anexo_iii.pdf', 'ANEXO III – PAEE (.pdf oficial)'],
+                  ['estudo_de_caso.docx', 'ANEXO II – Estudo de Caso (.docx editável)'],
+                  ['estudo_de_caso.pdf', 'ANEXO II – Estudo de Caso (.pdf oficial)'],
+                  ['pei.xlsx', 'PEI planilha (.xlsx)'],
                   ['forms_exemplo.docx', 'Resposta Forms exemplo (.docx)'],
-                  ['paee.docx', 'PAEE modelo em branco (.docx)'],
-                  ['pei.xlsx', 'PEI planilha com fórmula e mesclagem (.xlsx)'],
                   ['curriculo_paulista.docx', 'Currículo Paulista Matemática 4º Ano (.docx)'],
                 ].map(([file, label]) => (
                   <a
                     key={file}
                     href={`/api/templates/sample/${file}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-[#0B1E3B] font-semibold hover:border-[#2B7DE9]"
+                    download
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-[#0B1E3B] font-semibold hover:border-[#1558B0] hover:bg-[#F2F7FF]"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#2B7DE9]" />
+                    <Download className="w-3.5 h-3.5 text-[#1558B0]" />
                     {label}
                   </a>
                 ))}

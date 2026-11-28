@@ -1,8 +1,11 @@
+// Synthetic demonstration fixtures only. All students, staff and pedagogical histories
+// below are fictional examples, not records imported from the user database.
 import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
 import type {
   ApplicationFeedback,
   DemoProfileMode,
+  DocumentFieldEntry,
   PedagogicalActivity,
   PedagogicalDocument,
   SourceRecord,
@@ -248,17 +251,252 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     },
   ];
 
-  // ==================== DOCUMENTOS DEMONSTRATIVOS ====================
+  // ==================== HELPERS MODELO OFICIAL ANEXO III (PAEE) E ANEXO IV (PEI) ====================
+  const f = (
+    fieldKey: string,
+    label: string,
+    location: string,
+    value: string,
+    originReference: string
+  ): DocumentFieldEntry => ({
+    fieldKey,
+    label,
+    location,
+    value,
+    originKind: 'informacao_documentada',
+    originReference,
+    status: 'preenchido',
+    statusReason: 'Preenchido com dados fictícios de demonstração conforme modelo oficial.',
+    reportedBy: 'documento',
+    confirmedByTeam: true,
+  });
+
+  const makeOfficialPaeeFields = (p: {
+    bimestre: string;
+    nomeCompleto: string;
+    dataNascimento: string;
+    idade: string;
+    sexo: string;
+    escola: string;
+    anoTurma: string;
+    turno: string;
+    elegibilidade: string;
+    nivelApoio: string;
+    observacoes: string;
+    estudoDeCaso: string;
+    servicos: string;
+    profissionalApoio: string;
+    socializacao: string;
+    motivosApoio: string;
+    habilidadesAee: string;
+    estrategiasAee: string;
+    bim1: string;
+    bim2: string;
+    bim3: string;
+    bim4: string;
+    orientacaoRegente: string;
+    orientacaoColaborativo: string;
+    orientacaoGestao: string;
+    materiaisAdaptados: string;
+    pddePaulista: string;
+    superacaoBarreiras: string;
+    localData: string;
+    regente1Nome: string;
+    regente1Componente: string;
+    regente2Nome: string;
+    regente2Componente: string;
+    origem: string;
+  }): DocumentFieldEntry[] => [
+    f('paee_bimestre', 'Bimestre de referência', 'Cabeçalho · ANEXO III – PAEE', p.bimestre, p.origem),
+    f('paee_nome_completo', 'a) Nome completo', 'I.1.a · Identificação do estudante', p.nomeCompleto, p.origem),
+    f('paee_data_nascimento', 'a) Data de Nascimento', 'I.1.a · Identificação do estudante', p.dataNascimento, p.origem),
+    f('paee_idade', 'a) Idade', 'I.1.a · Identificação do estudante', p.idade, p.origem),
+    f('paee_sexo', 'a) Sexo', 'I.1.a · Identificação do estudante', p.sexo, p.origem),
+    f('paee_escola', 'b) Escola', 'I.1.b · Escolaridade', p.escola, p.origem),
+    f('paee_ano_turma', 'b) Ano/Série/Turma', 'I.1.b · Escolaridade', p.anoTurma, p.origem),
+    f('paee_turno', 'b) Turno', 'I.1.b · Escolaridade', p.turno, p.origem),
+    f('paee_elegibilidade', 'c) Estudante elegível aos serviços da educação especial', 'I.1.c · Elegibilidade', p.elegibilidade, p.origem),
+    f('paee_nivel_apoio', 'd) Nível de apoio', 'I.1.d · Nível de apoio', p.nivelApoio, p.origem),
+    f('paee_observacoes', 'd) Observações', 'I.1.d · Nível de apoio', p.observacoes, p.origem),
+    f('paee_estudo_de_caso', 'II - Informações identificadas no Estudo de Caso', 'Seção II', p.estudoDeCaso, p.origem),
+    f('paee_servicos', 'III - Serviços disponibilizados', 'Seção III · Apoios, Recursos e Serviços', p.servicos, p.origem),
+    f('paee_profissional_apoio', 'Serviço de Profissional de Apoio Escolar', 'Seção III · Apoio Escolar', p.profissionalApoio, p.origem),
+    f('paee_socializacao', 'Instrumentos para oportunizar a socialização', 'Seção III', p.socializacao, p.origem),
+    f('paee_motivos_apoio', 'Motivos para indicação do apoio', 'Seção III', p.motivosApoio, p.origem),
+    f('paee_habilidades_aee', 'Habilidades desenvolvidas no AEE (complementar/suplementar)', 'Seção III · AEE', p.habilidadesAee, p.origem),
+    f('paee_estrategias_aee', 'Estratégias no AEE (Sala de Recursos ou Itinerante)', 'Seção III · AEE', p.estrategiasAee, p.origem),
+    f('paee_bimestre_1', 'Planejamento · 1° Bimestre', 'Tabela Planejamento Bimestral', p.bim1, p.origem),
+    f('paee_bimestre_2', 'Planejamento · 2° Bimestre', 'Tabela Planejamento Bimestral', p.bim2, p.origem),
+    f('paee_bimestre_3', 'Planejamento · 3° Bimestre', 'Tabela Planejamento Bimestral', p.bim3, p.origem),
+    f('paee_bimestre_4', 'Planejamento · 4° Bimestre', 'Tabela Planejamento Bimestral', p.bim4, p.origem),
+    f('paee_orientacao_regente', 'Orientações ao Professor Regente / Componentes Curriculares', 'Seção III · Articulação', p.orientacaoRegente, p.origem),
+    f('paee_orientacao_colaborativo', 'Orientações ao Projeto Ensino Colaborativo', 'Seção III · Articulação', p.orientacaoColaborativo, p.origem),
+    f('paee_orientacao_gestao', 'Orientações à Equipe Gestora e Outros Profissionais (GOE, Apoio, Merendeira)', 'Seção III · Articulação', p.orientacaoGestao, p.origem),
+    f('paee_materiais_adaptados', 'Materiais pedagógicos, recursos de acessibilidade e tecnologias assistivas', 'Seção III · Recursos', p.materiaisAdaptados, p.origem),
+    f('paee_pdde_paulista', 'Materiais e equipamentos a adquirir via PDDE-Paulista', 'Seção III · PDDE-Paulista', p.pddePaulista, p.origem),
+    f('paee_superacao_barreiras', 'Medidas da escola para superar barreiras do Estudo de Caso', 'Seção III · Barreiras', p.superacaoBarreiras, p.origem),
+    f('paee_local_data', 'Local e data', 'Rodapé · Assinaturas', p.localData, p.origem),
+    f('paee_diretor', 'Diretor Escolar', 'Assinaturas', 'Marcos Vinícius Rocha (Diretor Escolar — Fictício)', p.origem),
+    f('paee_cgpg', 'CGPG', 'Assinaturas', 'Helena Martins (CGPG — Fictício)', p.origem),
+    f('paee_prof_aee_colab', 'Professora AEE / Ensino Colaborativo', 'Assinaturas', 'Prof.ª Mariana Costa (AEE) · Prof.ª Renata Nogueira (Ensino Colaborativo)', p.origem),
+    f('paee_regente_1_nome', 'Professor(a) Regente 1', 'Assinaturas · Regentes', p.regente1Nome, p.origem),
+    f('paee_regente_1_componente', 'Componente 1', 'Assinaturas · Regentes', p.regente1Componente, p.origem),
+    f('paee_regente_2_nome', 'Professor(a) Regente 2', 'Assinaturas · Regentes', p.regente2Nome, p.origem),
+    f('paee_regente_2_componente', 'Componente 2', 'Assinaturas · Regentes', p.regente2Componente, p.origem),
+  ];
+
+  const makeOfficialPeiFields = (p: {
+    estudante: string;
+    professorRegente: string;
+    componente: string;
+    serie: string;
+    periodo: string;
+    ensinoColaborativo: string;
+    aee: string;
+    habilidades: string;
+    conteudos: string;
+    estrategias: string;
+    recursosAcessibilidade: string;
+    instrumentosAcompanhamento: string;
+    materiaisComplementares: string;
+    localData: string;
+    origem: string;
+  }): DocumentFieldEntry[] => [
+    f('pei_estudante', 'Nome do estudante', 'ANEXO IV – PEI · Identificação', p.estudante, p.origem),
+    f('pei_professor_regente', 'Nome do Professor Regente', 'ANEXO IV – PEI · Identificação', p.professorRegente, p.origem),
+    f('pei_componente', 'Componente Curricular', 'ANEXO IV – PEI · Identificação', p.componente, p.origem),
+    f('pei_serie', 'Série', 'ANEXO IV – PEI · Identificação', p.serie, p.origem),
+    f('pei_periodo', 'Período (Bimestre)', 'ANEXO IV – PEI · Identificação', p.periodo, p.origem),
+    f('pei_ensino_colaborativo', 'Professor Especializado · Ensino Colaborativo', 'ANEXO IV – PEI · Educação Especial', p.ensinoColaborativo, p.origem),
+    f('pei_aee', 'Professor Especializado · AEE', 'ANEXO IV – PEI · Educação Especial', p.aee, p.origem),
+    f('pei_habilidades', 'Habilidades do Currículo da Rede Estadual Paulista', 'ANEXO IV – PEI · Quadro Curricular', p.habilidades, p.origem),
+    f('pei_conteudos', 'Conteúdos do Bimestre', 'ANEXO IV – PEI · Quadro Curricular', p.conteudos, p.origem),
+    f('pei_estrategias', 'Estratégias e Intervenções Pedagógicas', 'ANEXO IV – PEI · Acesso e Participação', p.estrategias, p.origem),
+    f('pei_recursos_acessibilidade', 'Recursos de Acessibilidade', 'ANEXO IV – PEI · Acesso e Participação', p.recursosAcessibilidade, p.origem),
+    f('pei_instrumentos_acompanhamento', 'Instrumentos de acompanhamento inclusivo e individualizado', 'ANEXO IV – PEI · Avaliação', p.instrumentosAcompanhamento, p.origem),
+    f('pei_materiais_complementares', 'Vídeos, livros, jogos, exercícios ou atividades indicadas', 'ANEXO IV – PEI · Apoio e Fortalecimento', p.materiaisComplementares, p.origem),
+    f('pei_local_data', 'Local e data', 'ANEXO IV – PEI · Encerramento', p.localData, p.origem),
+    f('pei_diretor', 'Diretor Escolar/Diretor de Escola', 'ANEXO IV – PEI · Assinaturas', 'Marcos Vinícius Rocha (Fictício)', p.origem),
+    f('pei_coordenador', 'Coordenador de Gestão Pedagógica', 'ANEXO IV – PEI · Assinaturas', 'Helena Martins (Fictício)', p.origem),
+  ];
+
+  const makeOfficialEstudoDeCasoFields = (p: {
+    nome: string;
+    dataNascimento: string;
+    idade: string;
+    anoSerie: string;
+    turno: string;
+    endereco: string;
+    responsaveis: string;
+    telefone: string;
+    emergencia: string;
+    elegibilidade: string;
+    nivelApoio: string;
+    estudanteQ1: string;
+    estudanteQ2: string;
+    estudanteQ3: string;
+    estudanteQ4: string;
+    estudanteQ5: string;
+    escolaQ1: string;
+    escolaQ2: string;
+    escolaQ3: string;
+    escolaQ4: string;
+    escolaQ5: string;
+    escolaQ6: string;
+    familiaQ1: string;
+    familiaQ2: string;
+    familiaQ3: string;
+    familiaQ4: string;
+    familiaQ5: string;
+    familiaQ6: string;
+    familiaQ7: string;
+    familiaQ8: string;
+    familiaQ9: string;
+    clinicoEspecialidade: string;
+    clinicoProfissional: string;
+    clinicoContato: string;
+    clinicoLocal: string;
+    clinicoHorario: string;
+    clinicoDias: string;
+    autorizaContato: string;
+    autorizaEspecificar: string;
+    autorizaEmail: string;
+    espQ1: string;
+    espQ2: string;
+    espQ3: string;
+    espQ4: string;
+    espQ5: string;
+    espQ6: string;
+    espQ7: string;
+    origem: string;
+  }): DocumentFieldEntry[] => [
+    f('ec_nome_estudante', 'Nome do estudante', 'I - Informações Gerais do Estudante', p.nome, p.origem),
+    f('ec_data_nascimento', 'Data de nascimento', 'I - Informações Gerais do Estudante', p.dataNascimento, p.origem),
+    f('ec_idade', 'Idade', 'I - Informações Gerais do Estudante', p.idade, p.origem),
+    f('ec_escola', 'Escola', 'I - Informações Gerais do Estudante', schoolName, p.origem),
+    f('ec_ano_serie', 'Ano/série', 'I - Informações Gerais do Estudante', p.anoSerie, p.origem),
+    f('ec_turno', 'Turno', 'I - Informações Gerais do Estudante', p.turno, p.origem),
+    f('ec_endereco', 'Endereço residencial', 'I - Informações Gerais do Estudante', p.endereco, p.origem),
+    f('ec_responsaveis', 'Responsáveis', 'I - Informações Gerais do Estudante', p.responsaveis, p.origem),
+    f('ec_telefone', 'Telefone', 'I - Informações Gerais do Estudante', p.telefone, p.origem),
+    f('ec_emergencia', 'Contato de emergência', 'I - Informações Gerais do Estudante', p.emergencia, p.origem),
+    f('ec_elegibilidade', 'Elegibilidade aos serviços da Educação Especial', 'I - Informações Gerais do Estudante', p.elegibilidade, p.origem),
+    f('ec_nivel_apoio', 'Identificação do Nível de Apoio', 'II - Identificação do Nível de Apoio', p.nivelApoio, p.origem),
+    f('ec_estudante_q1', '1. Relação com a escola e amizades', 'III - Informações Coletadas do/ sobre o Estudante', p.estudanteQ1, p.origem),
+    f('ec_estudante_q2', '2. Atividades preferidas e mais desafiadoras', 'III - Informações Coletadas do/ sobre o Estudante', p.estudanteQ2, p.origem),
+    f('ec_estudante_q3', '3. Expressão de necessidades, desejos e interesses', 'III - Informações Coletadas do/ sobre o Estudante', p.estudanteQ3, p.origem),
+    f('ec_estudante_q4', '4. Pedido de ajuda e relação com professores', 'III - Informações Coletadas do/ sobre o Estudante', p.estudanteQ4, p.origem),
+    f('ec_estudante_q5', '5. Satisfação com apoios atuais e desejados', 'III - Informações Coletadas do/ sobre o Estudante', p.estudanteQ5, p.origem),
+    f('ec_escola_q1', '1. Participação e interação nos espaços escolares', 'IV - Informações Coletadas da/ sobre a Escola', p.escolaQ1, p.origem),
+    f('ec_escola_q2', '2. Interesses e expectativas observados pelos docentes', 'IV - Informações Coletadas da/ sobre a Escola', p.escolaQ2, p.origem),
+    f('ec_escola_q3', '3. Desempenho escolar, habilidades, potencialidades e desafios', 'IV - Informações Coletadas da/ sobre a Escola', p.escolaQ3, p.origem),
+    f('ec_escola_q4', '4. Envolvimento afetivo e social da turma', 'IV - Informações Coletadas da/ sobre a Escola', p.escolaQ4, p.origem),
+    f('ec_escola_q5', '5. Percepção da comunidade escolar sobre a interação', 'IV - Informações Coletadas da/ sobre a Escola', p.escolaQ5, p.origem),
+    f('ec_escola_q6', '6. Barreiras do ambiente escolar', 'IV - Informações Coletadas da/ sobre a Escola', p.escolaQ6, p.origem),
+    f('ec_familia_q1', '1. Opinião da família sobre a vida escolar', 'V - Informações Coletadas da/ sobre a Família', p.familiaQ1, p.origem),
+    f('ec_familia_q2', '2. Envolvimento da família com a escola', 'V - Informações Coletadas da/ sobre a Família', p.familiaQ2, p.origem),
+    f('ec_familia_q3', '3. Consciência sobre direitos à educação inclusiva', 'V - Informações Coletadas da/ sobre a Família', p.familiaQ3, p.origem),
+    f('ec_familia_q4', '4. Habilidades, necessidades e desafios identificados pela família', 'V - Informações Coletadas da/ sobre a Família', p.familiaQ4, p.origem),
+    f('ec_familia_q5', '5. Expectativas sobre desenvolvimento e escolarização', 'V - Informações Coletadas da/ sobre a Família', p.familiaQ5, p.origem),
+    f('ec_familia_q6', '6. Expectativas quanto ao futuro profissional', 'V - Informações Coletadas da/ sobre a Família', p.familiaQ6, p.origem),
+    f('ec_familia_q7', '7. Autorregulação emocional e estratégias familiares', 'V - Informações Coletadas da/ sobre a Família', p.familiaQ7, p.origem),
+    f('ec_familia_q8', '8. Particularidades do cotidiano', 'V - Informações Coletadas da/ sobre a Família', p.familiaQ8, p.origem),
+    f('ec_familia_q9', '9. Acompanhamento clínico ou terapêutico', 'V - Informações Coletadas da/ sobre a Família', p.familiaQ9, p.origem),
+    f('ec_clinico_especialidade', '9a) Especialidade', 'V - Acompanhamento Clínico', p.clinicoEspecialidade, p.origem),
+    f('ec_clinico_profissional', '9b) Profissional', 'V - Acompanhamento Clínico', p.clinicoProfissional, p.origem),
+    f('ec_clinico_contato', '9c) Contato', 'V - Acompanhamento Clínico', p.clinicoContato, p.origem),
+    f('ec_clinico_local', '9d) Local', 'V - Acompanhamento Clínico', p.clinicoLocal, p.origem),
+    f('ec_clinico_horario', '9e) Horário', 'V - Acompanhamento Clínico', p.clinicoHorario, p.origem),
+    f('ec_clinico_dias', '9f) Dias da Semana', 'V - Acompanhamento Clínico', p.clinicoDias, p.origem),
+    f('ec_autoriza_contato', 'Autorização de contato com profissionais', 'V - Acompanhamento Clínico', p.autorizaContato, p.origem),
+    f('ec_autoriza_especificar', 'Especificação do contato autorizado', 'V - Acompanhamento Clínico', p.autorizaEspecificar, p.origem),
+    f('ec_autoriza_email', 'E-mail para contato', 'V - Acompanhamento Clínico', p.autorizaEmail, p.origem),
+    f('ec_esp_q1_leitura_escrita', '1. Nível de proficiência em leitura e escrita (alfabetização)', 'VI - Professor Especializado da Educação Especial', p.espQ1, p.origem),
+    f('ec_esp_q2_matematica', '2. Conhecimento sobre as quatro operações matemáticas', 'VI - Professor Especializado da Educação Especial', p.espQ2, p.origem),
+    f('ec_esp_q3_repetitivos', '3. Comportamentos repetitivos ou estereotipados', 'VI - Professor Especializado da Educação Especial', p.espQ3, p.origem),
+    f('ec_esp_q4_hiperfoco', '4. Hiperfoco em tema, atividade, objeto ou pessoa', 'VI - Professor Especializado da Educação Especial', p.espQ4, p.origem),
+    f('ec_esp_q5_comunicacao', '5. Formas de comunicação na rotina escolar', 'VI - Professor Especializado da Educação Especial', p.espQ5, p.origem),
+    f('ec_esp_q6_motor', '6. Especificidades do desenvolvimento motor', 'VI - Professor Especializado da Educação Especial', p.espQ6, p.origem),
+    f('ec_esp_q7_acessibilidade', '7. Recursos de acessibilidade necessários', 'VI - Professor Especializado da Educação Especial', p.espQ7, p.origem),
+    f('ec_local_data', 'Local e data', 'VII - Encerramento e Assinaturas', 'Município Exemplo, 18 de fevereiro de 2026', p.origem),
+    f('ec_diretor_nome', 'Diretor Escolar/Diretor de Escola', 'VII - Encerramento e Assinaturas', 'Marcos Vinícius Rocha (Fictício)', p.origem),
+    f('ec_coordenador_nome', 'Coordenador de Gestão Pedagógica', 'VII - Encerramento e Assinaturas', 'Helena Martins (Fictício)', p.origem),
+    f('ec_especialista_nome', 'Professor Especializado em Educação Especial', 'VII - Encerramento e Assinaturas', 'Prof.ª Mariana Costa (Fictícia)', p.origem),
+  ];
+
+  // ==================== DOCUMENTOS DEMONSTRATIVOS (ANEXO II ESTUDO DE CASO + ANEXO III PAEE + ANEXO IV PEI) ====================
+
+  // 1) SOFIA R. — PAEE (Anexo III) + PEI (Anexo IV)
   const docPaeeSofia: PedagogicalDocument = {
     id: 'demo_doc_paee_sofia',
     studentId: sofia.id,
     workspaceId: wsId,
     docType: 'paee',
-    title: 'PAEE 2026 — Sofia R. (DI · Não alfabetizada)',
+    title: 'ANEXO III – PAEE 2026 — Sofia R. (DI · Não alfabetizada)',
     subject: 'Atendimento Educacional Especializado',
     gradeLevel: '2º Ano EF',
     schoolYear: '2026',
-    bimester: 'Anual (4 bimestres)',
+    bimester: '1º ao 4º Bimestre',
     authorName: 'Prof.ª Mariana Costa (AEE)',
     informedDate: '2026-02-20',
     versionNumber: 1,
@@ -267,9 +505,56 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     templateSourceId: null,
     content: {
       generationMode: 'extracao_local',
-      templateFormatNote: 'PAEE demonstrativo para estudante com DI em alfabetização inicial.',
+      templateFormatNote: 'Preenchido integralmente no modelo oficial ANEXO III – PAEE com dados fictícios de demonstração.',
       templateEditableUsed: true,
-      fields: [],
+      fields: makeOfficialPaeeFields({
+        bimestre: '( X ) 1º ao 4º Bimestre · Ano Letivo 2026',
+        nomeCompleto: 'Sofia Ribeiro (Estudante Fictícia)',
+        dataNascimento: '14/05/2018',
+        idade: '7 anos',
+        sexo: 'Feminino',
+        escola: schoolName,
+        anoTurma: '2º Ano A',
+        turno: 'Manhã',
+        elegibilidade: 'Deficiência Intelectual',
+        nivelApoio: 'Nível 2',
+        observacoes: 'Estudante em processo inicial de alfabetização; excelente engajamento com materiais concretos, imagens reais e enunciados em CAIXA ALTA.',
+        estudoDeCaso:
+          'A família relata interesse por animais, músicas e livros ilustrados. Em sala, Sofia compreende orientações verbais curtas e demonstra fadiga visual quando a folha apresenta excesso de texto ou fonte pequena. Responde positivamente a atividades de pareamento visual e uso de letras móveis.',
+        servicos: 'Recursos Pedagógicos, de Acessibilidade e de Tecnologia Assistiva.',
+        profissionalApoio:
+          'Sim — Mediação e auxílio à superação dos desafios gerais relacionados às atividades escolares; Suporte à comunicação e à interação social.',
+        socializacao:
+          'Jogos cooperativos em duplas, cantigas rítmicas em roda, oficinas de pareamento com cartões ilustrados e brincadeiras guiadas no recreio.',
+        motivosApoio:
+          'Favorecer a mediação pedagógica nas transições entre propostas, apoiar a compreensão de comandos em sala comum e fortalecer o vínculo comunicativo com os colegas.',
+        habilidadesAee:
+          'Desenvolver consciência fonológica inicial, associação grafema-fonema em caixa alta, ampliação de vocabulário funcional, atenção sustentada e correspondência numérica concreta até 10.',
+        estrategiasAee:
+          'Atendimento na Sala de Recursos Multifuncionais 2x por semana utilizando alfabeto móvel em EVA, cartões fotográficos de alto contraste, jogos de pareamento sílaba-imagem e leitura compartilhada.',
+        bim1: 'Sondagem funcional, estabelecimento de vínculo, reconhecimento das vogais em caixa alta e pareamento imagem-palavra inicial.',
+        bim2: 'Ampliação para consoantes familiares do cotidiano, contagem concreta até 5 com materiais manipuláveis e autonomia em fichas curtas.',
+        bim3: 'Formação de palavras curtas com letras móveis, identificação de animais e ambientes em fichas visuais e ampliação da contagem até 10.',
+        bim4: 'Consolidação do repertório de palavras estáveis em caixa alta, revisão dos avanços do ano e transição articulada para o 3º Ano.',
+        orientacaoRegente:
+          'Disponibilizar folhas impressas exclusivamente em CAIXA ALTA (fonte limpa, tamanho mínimo 14pt), com no máximo 2 a 3 comandos objetivos por página e leitura oral mediada.',
+        orientacaoColaborativo:
+          'Atuar em coensino nas aulas de Língua Portuguesa e Ciências realizando modelagem visual e mediando a participação de Sofia nas atividades coletivas.',
+        orientacaoGestao:
+          'Garantir impressão colorida de cartões pedagógicos, organização de acervo de letras móveis e alinhamento bimestral entre AEE, regência e família.',
+        materiaisAdaptados:
+          'Alfabeto móvel ampliado em caixa alta, cartões fotográficos plastificados, tampinhas para contagem, pranchas de pareamento com velcro e caderno com pauta ampliada.',
+        pddePaulista:
+          'Conjuntos de alfabeto móvel tátil em caixa alta, plastificadora A4 com polaseal para cartões didáticos e jogos pedagógicos de consciência fonológica.',
+        superacaoBarreiras:
+          'Substituir atividades extensas com fonte reduzida por fichas acessíveis com alto contraste, garantindo tempo estendido e múltiplas formas de resposta (apontamento, marcação ou oralidade).',
+        localData: 'Município Exemplo/SP, 20 de fevereiro de 2026.',
+        regente1Nome: 'Prof.ª Beatriz Lemos',
+        regente1Componente: 'Polivalente (2º Ano A)',
+        regente2Nome: 'Prof. Carlos Almeida',
+        regente2Componente: 'Apoio Curricular / Ciências',
+        origem: 'ANEXO III – PAEE Oficial (Demonstração)',
+      }),
       paeeSupports: [
         {
           id: 'demo_sup_sofia_1',
@@ -280,7 +565,7 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
           responsibleRole: 'Professor(a) regente e AEE',
           outcomeStatus: 'observado',
           outcomeDescription: 'Favorece reconhecimento visual de vogais e letras iniciais sem fadiga.',
-          originReference: 'Sondagem AEE 2026',
+          originReference: 'ANEXO III – PAEE 2026 (Sofia R.)',
         },
       ],
       conflicts: [],
@@ -289,7 +574,7 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
       missingRequestedFiles: [],
       consultedSources: [],
     },
-    hasOutputFile: false,
+    hasOutputFile: true,
     outputFileExt: 'docx',
     previousVersionId: null,
     reviewedByName: 'Coord.ª Helena Martins',
@@ -298,16 +583,99 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     updatedAt: now,
   };
 
+  const docPeiSofia: PedagogicalDocument = {
+    id: 'demo_doc_pei_sofia',
+    studentId: sofia.id,
+    workspaceId: wsId,
+    docType: 'pei',
+    title: 'ANEXO IV – PEI 1º Bimestre · Língua Portuguesa — Sofia R.',
+    subject: 'Língua Portuguesa',
+    gradeLevel: '2º Ano EF',
+    schoolYear: '2026',
+    bimester: '1º Bimestre',
+    authorName: 'Prof.ª Beatriz Lemos',
+    informedDate: '2026-03-01',
+    versionNumber: 1,
+    status: 'revisada_pela_equipe',
+    sourceIds: ['demo_src_forms_sofia'],
+    templateSourceId: null,
+    content: {
+      guidanceGreeting: 'Olá professor,',
+      generationMode: 'extracao_local',
+      templateFormatNote: 'Preenchido integralmente no modelo oficial ANEXO IV – PEI com dados fictícios de demonstração.',
+      templateEditableUsed: true,
+      fields: makeOfficialPeiFields({
+        estudante: 'Sofia Ribeiro (Estudante Fictícia · SR-2A)',
+        professorRegente: 'Prof.ª Beatriz Lemos',
+        componente: 'Língua Portuguesa',
+        serie: '2º Ano EF · Turma A',
+        periodo: '1° Bimestre',
+        ensinoColaborativo: 'Prof.ª Renata Nogueira',
+        aee: 'Prof.ª Mariana Costa',
+        habilidades:
+          '(EF02LP02) Segmentar palavras em sílabas e remover e substituir sílabas iniciais, mediais ou finais para criar novas palavras (com mediação visual e apoio em caixa alta).\n(EF01LP07) Identificar fonemas e sua representação por letras em palavras familiares do cotidiano.',
+        conteudos:
+          'Reconhecimento de vogais e letras iniciais em caixa alta; associação entre imagens reais de elementos do cotidiano e palavras estáveis; segmentação oral de sílabas com apoio rítmico.',
+        estrategias:
+          'Apresentar uma proposta por vez com enunciados curtos em CAIXA ALTA; realizar leitura oral mediada antes da execução; utilizar pareamento concreto com cartões e letras móveis antes do registro gráfico; oferecer reforço positivo imediato.',
+        recursosAcessibilidade:
+          'Folhas impressas em CAIXA ALTA ampliada (14pt+), alfabeto móvel tátil, cartões fotográficos reais de alto contraste com fundo neutro e prancha de pareamento com velcro.',
+        instrumentosAcompanhamento:
+          'Sondagem diagnóstica bimestral adaptada com cartões visuais, portfólio de atividades realizadas em sala e AEE, ficha de registro de autonomia (apoio frequente, pontual ou autonomia) no ApoIA.Edu.',
+        materiaisComplementares:
+          'Jogo da memória fonológico (imagem real + letra inicial), vídeos curtos educativos de rimas e parlendas, livros ilustrados de texto breve em caixa alta e fichas interativas de pareamento.',
+        localData: 'Município Exemplo/SP, 01 de março de 2026.',
+        origem: 'ANEXO IV – PEI Oficial (Demonstração)',
+      }),
+      peiObjectives: [
+        {
+          id: 'demo_pei_sofia_1',
+          subject: 'Língua Portuguesa',
+          bimester: '1º Bimestre',
+          skillCode: 'EF02LP02',
+          skillDescription:
+            'Segmentar palavras em sílabas e reconhecer sons iniciais em palavras familiares com mediação visual.',
+          adaptedObjective:
+            'Associar imagens reais do cotidiano à letra inicial em CAIXA ALTA utilizando cartões visuais e letras móveis.',
+          strategies: 'Comandos curtos em CAIXA ALTA, leitura oral mediada e pareamento concreto.',
+          resources: 'Letras móveis em caixa alta, cartões fotográficos de alto contraste e pranchas de pareamento.',
+          participationModes: 'Apontamento, seleção direta, manipulação de letras móveis e oralidade breve.',
+          monitoringInstruments: 'Portfólio adaptado e registro de aplicações no ApoIA.Edu.',
+          successCriteria: 'Parear corretamente ao menos 3 palavras familiares à letra inicial com apoio pontual.',
+          barrier: 'Fadiga com excesso de texto e leitura convencional em construção.',
+          supportOrStrategy: 'Folha limpa em CAIXA ALTA ampliada + letras móveis (PAEE)',
+          outcomeType: 'observado',
+          outcomeText: 'Reconhece vogais e letras iniciais com apoio pontual.',
+          originKind: 'informacao_documentada',
+          originReference: 'ANEXO IV – PEI + PAEE 2026 (Sofia R.)',
+        },
+      ],
+      conflicts: [],
+      narrativeGaps: [],
+      pendingItems: [],
+      missingRequestedFiles: [],
+      consultedSources: [],
+    },
+    hasOutputFile: true,
+    outputFileExt: 'docx',
+    previousVersionId: null,
+    reviewedByName: 'Coord.ª Helena Martins',
+    reviewedAt: '2026-03-02T09:00:00.000Z',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  // 2) CLARA V. — PAEE (Anexo III) + PEI (Anexo IV)
   const docPaeeClara: PedagogicalDocument = {
     id: 'demo_doc_paee_clara',
     studentId: clara.id,
     workspaceId: wsId,
     docType: 'paee',
-    title: 'PAEE 2026 — Clara V. (DI · Alfabetizada)',
+    title: 'ANEXO III – PAEE 2026 — Clara V. (DI · Alfabetizada)',
     subject: 'Atendimento Educacional Especializado',
     gradeLevel: '5º Ano EF',
     schoolYear: '2026',
-    bimester: 'Anual (4 bimestres)',
+    bimester: '1º ao 4º Bimestre',
     authorName: 'Prof.ª Mariana Costa (AEE)',
     informedDate: '2026-02-21',
     versionNumber: 1,
@@ -316,9 +684,56 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     templateSourceId: null,
     content: {
       generationMode: 'extracao_local',
-      templateFormatNote: 'PAEE demonstrativo para estudante com DI alfabetizada.',
+      templateFormatNote: 'Preenchido integralmente no modelo oficial ANEXO III – PAEE com dados fictícios de demonstração.',
       templateEditableUsed: true,
-      fields: [],
+      fields: makeOfficialPaeeFields({
+        bimestre: '( X ) 1º ao 4º Bimestre · Ano Letivo 2026',
+        nomeCompleto: 'Clara Vasconcelos (Estudante Fictícia)',
+        dataNascimento: '23/08/2015',
+        idade: '10 anos',
+        sexo: 'Feminino',
+        escola: schoolName,
+        anoTurma: '5º Ano B',
+        turno: 'Tarde',
+        elegibilidade: 'Deficiência Intelectual',
+        nivelApoio: 'Nível 1',
+        observacoes:
+          'Estudante alfabetizada, lê e produz frases curtas com autonomia; beneficia-se de textos fragmentados em etapas numeradas e organizadores gráficos.',
+        estudoDeCaso:
+          'Clara participa ativamente de projetos em duplas e demonstra boa memória para conteúdos contextualizados com exemplos concretos. Apresenta barreiras em enunciados longos, linguagem figurada sem explicação prévia e problemas matemáticos com várias etapas sem roteiro visual.',
+        servicos: 'Recursos Pedagógicos, de Acessibilidade e de Tecnologia Assistiva.',
+        profissionalApoio: 'Não — Estudante possui plena autonomia para alimentação, higiene, locomoção e autocuidado.',
+        socializacao:
+          'Trabalhos colaborativos em duplas produtivas, clube de leitura ilustrada, rodas de conversa estruturadas e oficinas de ciências práticas.',
+        motivosApoio:
+          'Fortalecer estratégias metacognitivas de leitura compreensiva e resolução de problemas em etapas no contraturno, ampliando sua autonomia no 5º Ano.',
+        habilidadesAee:
+          'Desenvolver leitura inferencial guiada, organização de ideias em parágrafos curtos, planejamento sequencial para situações-problema e ampliação de vocabulário acadêmico.',
+        estrategiasAee:
+          'Uso de mapas mentais simplificados, fichas de perguntas literais e inferenciais em sequência, glossário ilustrado de termos novos e jogos de raciocínio lógico.',
+        bim1: 'Consolidação de estratégias de leitura em blocos numerados e identificação de palavras-chave em textos informativos.',
+        bim2: 'Uso autônomo de roteiro visual de 3 passos para resolução de problemas de Ciências e Matemática.',
+        bim3: 'Ampliação da produção escrita guiada com banco de conectivos e interpretação de quadros e gráficos simples.',
+        bim4: 'Avaliação da autonomia adquirida, portfólio de estratégias pessoais e preparação para transição aos Anos Finais (6º Ano).',
+        orientacaoRegente:
+          'Evitar enunciados extensos com múltiplos comandos agrupados; destacar palavras-chave em negrito, oferecer exemplos resolvidos e validar a compreensão antes de atividades avaliativas.',
+        orientacaoColaborativo:
+          'Acompanhar propostas de interpretação textual e ciências auxiliando Clara na seleção de informações relevantes com marcadores visuais.',
+        orientacaoGestao:
+          'Assegurar tempo adicional nas avaliações institucionais e articulação prévia com a equipe dos Anos Finais para continuidade no próximo ano.',
+        materiaisAdaptados:
+          'Glossário ilustrado por unidade temática, régua de leitura para foco de linha, cartões de passo a passo na carteira e organizadores gráficos impressos.',
+        pddePaulista:
+          'Jogos educativos de interpretação textual e lógica matemática, réguas de leitura coloridas e acervo de livros informativos ilustrados.',
+        superacaoBarreiras:
+          'Adotar princípios do DUA nas avaliações e atividades da turma (enunciados claros, apoio gráfico e múltiplas formas de expressão), eliminando barreiras linguísticas desnecessárias.',
+        localData: 'Município Exemplo/SP, 21 de fevereiro de 2026.',
+        regente1Nome: 'Prof. Carlos Almeida',
+        regente1Componente: 'Polivalente (5º Ano B)',
+        regente2Nome: 'Prof.ª Beatriz Lemos',
+        regente2Componente: 'Ciências / Língua Portuguesa',
+        origem: 'ANEXO III – PAEE Oficial (Demonstração)',
+      }),
       paeeSupports: [
         {
           id: 'demo_sup_clara_1',
@@ -329,7 +744,7 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
           responsibleRole: 'Professor(a) regente e AEE',
           outcomeStatus: 'observado',
           outcomeDescription: 'Amplia autonomia na leitura e interpretação de textos informativos.',
-          originReference: 'Avaliação pedagógica 2026',
+          originReference: 'ANEXO III – PAEE 2026 (Clara V.)',
         },
       ],
       conflicts: [],
@@ -338,7 +753,7 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
       missingRequestedFiles: [],
       consultedSources: [],
     },
-    hasOutputFile: false,
+    hasOutputFile: true,
     outputFileExt: 'docx',
     previousVersionId: null,
     reviewedByName: 'Coord.ª Helena Martins',
@@ -347,16 +762,99 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     updatedAt: now,
   };
 
+  const docPeiClara: PedagogicalDocument = {
+    id: 'demo_doc_pei_clara',
+    studentId: clara.id,
+    workspaceId: wsId,
+    docType: 'pei',
+    title: 'ANEXO IV – PEI 1º Bimestre · Ciências — Clara V.',
+    subject: 'Ciências',
+    gradeLevel: '5º Ano EF',
+    schoolYear: '2026',
+    bimester: '1º Bimestre',
+    authorName: 'Prof. Carlos Almeida',
+    informedDate: '2026-03-02',
+    versionNumber: 1,
+    status: 'revisada_pela_equipe',
+    sourceIds: [],
+    templateSourceId: null,
+    content: {
+      guidanceGreeting: 'Olá professor,',
+      generationMode: 'extracao_local',
+      templateFormatNote: 'Preenchido integralmente no modelo oficial ANEXO IV – PEI com dados fictícios de demonstração.',
+      templateEditableUsed: true,
+      fields: makeOfficialPeiFields({
+        estudante: 'Clara Vasconcelos (Estudante Fictícia · CV-5B)',
+        professorRegente: 'Prof. Carlos Almeida',
+        componente: 'Ciências',
+        serie: '5º Ano EF · Turma B',
+        periodo: '1° Bimestre',
+        ensinoColaborativo: 'Prof.ª Renata Nogueira',
+        aee: 'Prof.ª Mariana Costa',
+        habilidades:
+          '(EF05CI02) Aplicar os conhecimentos sobre as mudanças de estado físico da água para explicar o ciclo hidrológico e analisar suas implicações na agricultura, no clima e na geração de energia.\n(EF05CI03) Selecionar argumentos que justifiquem a importância da cobertura vegetal para a manutenção do ciclo da água.',
+        conteudos:
+          'Estados físicos da água no cotidiano; etapas do ciclo hidrológico (evaporação, condensação e precipitação); relação entre vegetação, solo e conservação da água.',
+        estrategias:
+          'Apresentar quadro conceitual breve antes dos exercícios; dividir os enunciados em passos numerados com palavras-chave destacadas; utilizar esquemas visuais rotulados e banco de palavras para apoio na escrita científica.',
+        recursosAcessibilidade:
+          'Glossário ilustrado de termos de Ciências, organizador gráfico sequencial do ciclo da água, folha A4 com espaçamento ampliado e leitura compartilhada dos comandos.',
+        instrumentosAcompanhamento:
+          'Atividades práticas com apoio de esquema visual, avaliação formativa com questões objetivas e respostas curtas guiadas, observação oral em duplas e registros bimestrais no ApoIA.Edu.',
+        materiaisComplementares:
+          'Vídeos educativos curtos sobre o ciclo da água, experimentos simples de evaporação em sala, quadrinhos informativos de ciências e jogos de associação de etapas.',
+        localData: 'Município Exemplo/SP, 02 de março de 2026.',
+        origem: 'ANEXO IV – PEI Oficial (Demonstração)',
+      }),
+      peiObjectives: [
+        {
+          id: 'demo_pei_clara_1',
+          subject: 'Ciências',
+          bimester: '1º Bimestre',
+          skillCode: 'EF05CI02',
+          skillDescription:
+            'Aplicar os conhecimentos sobre as mudanças de estado físico da água para explicar o ciclo hidrológico.',
+          adaptedObjective:
+            'Identificar e ordenar as etapas do ciclo da água (evaporação, condensação e precipitação) utilizando quadro conceitual curto e banco de palavras.',
+          strategies: 'Fracionar textos em blocos numerados, destacar palavras-chave e oferecer organizador visual.',
+          resources: 'Glossário ilustrado, esquema rotulado e folha com espaçamento ampliado.',
+          participationModes: 'Leitura oral breve, associação visual, marcação objetiva e preenchimento com banco de palavras.',
+          monitoringInstruments: 'Atividades adaptadas e registros de aplicação no ApoIA.Edu.',
+          successCriteria: 'Associar corretamente as 3 etapas principais do ciclo da água com autonomia ou apoio pontual.',
+          barrier: 'Enunciados extensos e vocabulário científico abstrato sem apoio prévio.',
+          supportOrStrategy: 'Quadro conceitual breve + glossário visual (PAEE)',
+          outcomeType: 'observado',
+          outcomeText: 'Amplia autonomia na leitura e classificação de fenômenos científicos.',
+          originKind: 'informacao_documentada',
+          originReference: 'ANEXO IV – PEI + PAEE 2026 (Clara V.)',
+        },
+      ],
+      conflicts: [],
+      narrativeGaps: [],
+      pendingItems: [],
+      missingRequestedFiles: [],
+      consultedSources: [],
+    },
+    hasOutputFile: true,
+    outputFileExt: 'docx',
+    previousVersionId: null,
+    reviewedByName: 'Coord.ª Helena Martins',
+    reviewedAt: '2026-03-03T10:00:00.000Z',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  // 3) LUCAS M. — PAEE (Anexo III) + PEI (Anexo IV)
   const docPaeeLucas: PedagogicalDocument = {
     id: 'demo_doc_paee_lucas',
     studentId: lucas.id,
     workspaceId: wsId,
     docType: 'paee',
-    title: 'PAEE 2026 — Lucas M. (Paraplegia · Alfabetizado)',
+    title: 'ANEXO III – PAEE 2026 — Lucas M. (Paraplegia · Alfabetizado)',
     subject: 'Atendimento Educacional Especializado',
     gradeLevel: '6º Ano EF',
     schoolYear: '2026',
-    bimester: 'Anual (4 bimestres)',
+    bimester: '1º ao 4º Bimestre',
     authorName: 'Prof.ª Mariana Costa (AEE)',
     informedDate: '2026-02-24',
     versionNumber: 1,
@@ -365,9 +863,57 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     templateSourceId: null,
     content: {
       generationMode: 'extracao_local',
-      templateFormatNote: 'PAEE focado em acessibilidade física e mobiliário sem redução cognitiva.',
+      templateFormatNote: 'Preenchido integralmente no modelo oficial ANEXO III – PAEE com dados fictícios de demonstração.',
       templateEditableUsed: true,
-      fields: [],
+      fields: makeOfficialPaeeFields({
+        bimestre: '( X ) 1º ao 4º Bimestre · Ano Letivo 2026',
+        nomeCompleto: 'Lucas Mendonça (Estudante Fictício)',
+        dataNascimento: '09/11/2014',
+        idade: '11 anos',
+        sexo: 'Masculino',
+        escola: schoolName,
+        anoTurma: '6º Ano A',
+        turno: 'Manhã',
+        elegibilidade: 'Deficiência Física',
+        nivelApoio: 'Nível 1',
+        observacoes:
+          'Estudante usuário de cadeira de rodas com plena autonomia cognitiva e excelente desempenho acadêmico; não requer redução de complexidade curricular.',
+        estudoDeCaso:
+          'Lucas apresenta leitura fluente, raciocínio lógico avançado e participação ativa em debates e feiras de ciências. As barreiras identificadas são estritamente arquitetônicas e ergonômicas: altura inadequada de carteiras/bancadas de laboratório, corredores estreitos entre fileiras e organização de aulas práticas de Educação Física sem adaptação inclusiva.',
+        servicos: 'Recursos Pedagógicos, de Acessibilidade e de Tecnologia Assistiva.',
+        profissionalApoio:
+          'Sim — Locomoção nos ambientes escolares e espaços alternativos para atividades escolares (somente quando houver desníveis ou deslocamentos externos).',
+        socializacao:
+          'Projetos científicos em equipe, oficinas de robótica educacional, esportes adaptados e jogos cooperativos em quadra acessível com toda a turma.',
+        motivosApoio:
+          'Garantir acessibilidade física, ergonômica e plena participação em todos os ambientes escolares (sala, laboratório, biblioteca, quadra e saídas pedagógicas).',
+        habilidadesAee:
+          'Atuar de forma suplementar na autonomia com tecnologias digitais de produtividade, organização ergonômica de materiais e projetos interdisciplinares de ciências e robótica.',
+        estrategiasAee:
+          'Avaliação ergonômica periódica dos ambientes escolares, testagem de mobiliário adaptado, apoio na organização de recursos digitais opcionais e articulação com os docentes de área.',
+        bim1: 'Mapeamento completo das rotas acessíveis da escola, instalação de mesa regulável no 6º Ano A e alinhamento com todos os professores de área.',
+        bim2: 'Adaptação ergonômica da bancada do laboratório de Ciências e planejamento conjunto de jogos cooperativos em Educação Física.',
+        bim3: 'Acompanhamento de atividades de campo/visitas com rota acessível garantida e protagonismo em mostra científica.',
+        bim4: 'Avaliação anual da eliminação de barreiras arquitetônicas e definição de melhorias estruturais para o 7º Ano.',
+        orientacaoRegente:
+          'Manter integralmente o rigor e a profundidade curricular do 6º Ano; organizar a sala com corredor livre para circulação da cadeira de rodas e posicionar materiais práticos ao alcance frontal na bancada.',
+        orientacaoColaborativo:
+          'Apoiar a adaptação de aulas práticas de Ciências, Arte e Educação Física para participação equitativa sem exclusão.',
+        orientacaoGestao:
+          'Manter rampas livres de obstáculos, banheiro acessível em pleno funcionamento, sala do 6º Ano A no pavimento térreo e mesa regulável disponível em todos os espaços usados pela turma.',
+        materiaisAdaptados:
+          'Mesa escolar com altura regulável e recorte ergonômico para cadeira de rodas, prancheta inclinada opcional, bandeja frontal acessível no laboratório e acesso a notebook quando desejado.',
+        pddePaulista:
+          'Mesa escolar acessível com tampo regulável, adequação de bancada acessível para laboratório de ciências e kit de materiais para esportes adaptados.',
+        superacaoBarreiras:
+          'Alocar a turma no térreo, revisar inclinação de rampas e largura de portas, reorganizar o layout das carteiras e garantir transporte acessível em atividades externas.',
+        localData: 'Município Exemplo/SP, 24 de fevereiro de 2026.',
+        regente1Nome: 'Prof. Carlos Almeida',
+        regente1Componente: 'Matemática',
+        regente2Nome: 'Prof.ª Beatriz Lemos',
+        regente2Componente: 'Ciências',
+        origem: 'ANEXO III – PAEE Oficial (Demonstração)',
+      }),
       paeeSupports: [
         {
           id: 'demo_sup_lucas_1',
@@ -378,7 +924,7 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
           responsibleRole: 'Gestão escolar e equipe docente',
           outcomeStatus: 'observado',
           outcomeDescription: 'Participação plena e autônoma nas atividades curriculares do 6º Ano.',
-          originReference: 'Avaliação de acessibilidade 2026',
+          originReference: 'ANEXO III – PAEE 2026 (Lucas M.)',
         },
       ],
       conflicts: [],
@@ -387,7 +933,7 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
       missingRequestedFiles: [],
       consultedSources: [],
     },
-    hasOutputFile: false,
+    hasOutputFile: true,
     outputFileExt: 'docx',
     previousVersionId: null,
     reviewedByName: 'Coord.ª Helena Martins',
@@ -401,7 +947,7 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     studentId: lucas.id,
     workspaceId: wsId,
     docType: 'pei',
-    title: 'PEI 1º Bimestre · Matemática — Lucas M.',
+    title: 'ANEXO IV – PEI 1º Bimestre · Matemática — Lucas M.',
     subject: 'Matemática',
     gradeLevel: '6º Ano EF',
     schoolYear: '2026',
@@ -415,9 +961,31 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     content: {
       guidanceGreeting: 'Olá professor,',
       generationMode: 'extracao_local',
-      templateFormatNote: 'Plano de acessibilidade mantendo integralmente as habilidades do 6º Ano.',
+      templateFormatNote: 'Preenchido integralmente no modelo oficial ANEXO IV – PEI mantendo integralmente as habilidades do 6º Ano.',
       templateEditableUsed: true,
-      fields: [],
+      fields: makeOfficialPeiFields({
+        estudante: 'Lucas Mendonça (Estudante Fictício · LM-6A)',
+        professorRegente: 'Prof. Carlos Almeida',
+        componente: 'Matemática',
+        serie: '6º Ano EF · Turma A',
+        periodo: '1° Bimestre',
+        ensinoColaborativo: 'Prof.ª Renata Nogueira',
+        aee: 'Prof.ª Mariana Costa',
+        habilidades:
+          '(EF06MA03) Resolver e elaborar problemas que envolvam cálculos (mentais ou escritos, exatos ou aproximados) com números naturais, por meio de estratégias variadas, com compreensão dos processos neles envolvidos com e sem uso de calculadora.\n(EF06MA32) Interpretar e resolver situações que envolvam dados de pesquisas sobre contextos ambientais e científicos apresentados em tabelas e gráficos.',
+        conteudos:
+          'Operações fundamentais com números naturais; resolução e elaboração de situações-problema com múltiplas etapas; leitura e interpretação de tabelas e gráficos de colunas.',
+        estrategias:
+          'Manter o nível curricular integral do 6º Ano sem redução de complexidade; garantir posicionamento confortável em mesa acessível durante trabalhos individuais e em grupo; possibilitar apresentação oral ou digital das estratégias de resolução.',
+        recursosAcessibilidade:
+          'Mesa com altura regulável para cadeira de rodas, espaço livre de circulação, prancheta ergonômica opcional, folha A4 bem diagramada e acesso digital opcional para construção de gráficos.',
+        instrumentosAcompanhamento:
+          'Avaliações regulares do 6º Ano em mesa acessível, listas de resolução e elaboração de problemas, participação em apresentações de grupo e registros de acompanhamento no ApoIA.Edu.',
+        materiaisComplementares:
+          'Desafios olímpicos de lógica matemática (OBMEP Mirim/Nível 1), simuladores interativos de gráficos, problemas contextualizados com escalas e medições reais.',
+        localData: 'Município Exemplo/SP, 02 de março de 2026.',
+        origem: 'ANEXO IV – PEI Oficial (Demonstração)',
+      }),
       peiObjectives: [
         {
           id: 'demo_pei_lucas_1',
@@ -427,18 +995,18 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
           skillDescription:
             'Resolver e elaborar problemas que envolvam cálculos com números naturais utilizando estratégias variadas.',
           adaptedObjective:
-            'Resolver situações-problema de adição, subtração e escalas com dados astronômicos utilizando mesa adaptada e prancheta ergonômica.',
+            'Resolver e elaborar situações-problema com números naturais mantendo o currículo integral do 6º Ano com mobiliário acessível e opção de registro digital.',
           strategies: 'Manter nível curricular integral do 6º Ano com mobiliário acessível e opção de registro digital.',
-          resources: 'Mesa adaptada para cadeira de rodas, calculadora de conferência e folha A4 bem espaçada.',
+          resources: 'Mesa adaptada para cadeira de rodas, prancheta ergonômica e folha A4 bem espaçada.',
           participationModes: 'Registro escrito ou digital e apresentação oral em grupo.',
-          monitoringInstruments: 'Registros de aplicação no ApoIA.Edu.',
+          monitoringInstruments: 'Avaliações regulares em mobiliário acessível e registros no ApoIA.Edu.',
           successCriteria: 'Resolver com autonomia os problemas propostos pela turma.',
           barrier: 'Mobiliário inadequado em aulas práticas.',
           supportOrStrategy: 'Bancada acessível para cadeira de rodas (PAEE)',
           outcomeType: 'observado',
           outcomeText: 'Autonomia plena nas situações-problema propostas.',
           originKind: 'informacao_documentada',
-          originReference: 'PAEE + Currículo Paulista EF06MA03',
+          originReference: 'ANEXO IV – PEI + PAEE + Currículo Paulista EF06MA03',
         },
       ],
       conflicts: [],
@@ -447,8 +1015,8 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
       missingRequestedFiles: [],
       consultedSources: [],
     },
-    hasOutputFile: false,
-    outputFileExt: 'xlsx',
+    hasOutputFile: true,
+    outputFileExt: 'docx',
     previousVersionId: null,
     reviewedByName: 'Prof. Carlos Almeida',
     reviewedAt: '2026-03-03T09:30:00.000Z',
@@ -456,16 +1024,17 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     updatedAt: now,
   };
 
+  // 4) MIGUEL T. — PAEE (Anexo III) + PEI (Anexo IV)
   const docPaeeMiguel: PedagogicalDocument = {
     id: 'demo_doc_paee_miguel',
     studentId: miguel.id,
     workspaceId: wsId,
     docType: 'paee',
-    title: 'PAEE 2026 — Miguel T. (Autismo Grau 3)',
+    title: 'ANEXO III – PAEE 2026 — Miguel T. (Autismo Grau 3)',
     subject: 'Atendimento Educacional Especializado',
     gradeLevel: '3º Ano EF',
     schoolYear: '2026',
-    bimester: 'Anual (4 bimestres)',
+    bimester: '1º ao 4º Bimestre',
     authorName: 'Prof.ª Mariana Costa (AEE)',
     informedDate: '2026-02-22',
     versionNumber: 1,
@@ -474,9 +1043,57 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     templateSourceId: null,
     content: {
       generationMode: 'extracao_local',
-      templateFormatNote: 'PAEE demonstrativo para estudante com TEA Nível 3 de suporte e uso de CAA.',
+      templateFormatNote: 'Preenchido integralmente no modelo oficial ANEXO III – PAEE com dados fictícios de demonstração.',
       templateEditableUsed: true,
-      fields: [],
+      fields: makeOfficialPaeeFields({
+        bimestre: '( X ) 1º ao 4º Bimestre · Ano Letivo 2026',
+        nomeCompleto: 'Miguel Teixeira (Estudante Fictício)',
+        dataNascimento: '18/02/2017',
+        idade: '9 anos',
+        sexo: 'Masculino',
+        escola: schoolName,
+        anoTurma: '3º Ano C',
+        turno: 'Manhã',
+        elegibilidade: 'Transtorno do Espectro Autista - TEA',
+        nivelApoio: 'Nível 3',
+        observacoes:
+          'Estudante com TEA Nível 3 de suporte, usuário de Comunicação Alternativa e Aumentativa (CAA/PECS) e rotina visual estruturada em CAIXA ALTA; apresenta hipersensibilidade auditiva.',
+        estudoDeCaso:
+          'Miguel demonstra forte percepção para padrões visuais, encaixes geométricos e sequências previsíveis. Apresenta sobrecarga sensorial diante de ruídos intensos, mudanças abruptas de rotina e folhas com excesso de texto. Comunica preferências e necessidades com eficácia quando dispõe de prancha CAA acessível.',
+        servicos: 'Recursos Pedagógicos, de Acessibilidade e de Tecnologia Assistiva.',
+        profissionalApoio:
+          'Sim — Alimentação, no cotidiano escolar; Autocuidado no cotidiano escolar; Mediação e auxílio à superação dos desafios gerais relacionados às atividades escolares; Suporte à comunicação e à interação social.',
+        socializacao:
+          'Atividades estruturadas em pares com troca de turnos previsível, jogos de encaixe compartilhados com mediação e uso da prancha CAA em interações com colegas.',
+        motivosApoio:
+          'Garantir suporte contínuo à comunicação funcional, autorregulação sensorial, previsibilidade de transições e segurança no cotidiano escolar.',
+        habilidadesAee:
+          'Ampliar repertório funcional na prancha CAA/PECS, consolidar seguimento de rotina visual (PRIMEIRO → DEPOIS → FIM), classificação de formas/cores/texturas e reconhecimento de palavras-chave funcionais em CAIXA ALTA.',
+        estrategiasAee:
+          'Estruturação visual inspirada no modelo TEACCH em Sala de Recursos silenciosa, modelagem de comunicação alternativa com pictogramas de alto contraste, atividades de curta duração com pausa sensorial programada.',
+        bim1: 'Consolidação da prancha CAA básica (ÁGUA, BANHEIRO, PAUSA, AJUDA, FIM) e rotina visual na carteira.',
+        bim2: 'Pareamento de formas geométricas, cores e texturas concretas com ampliação gradual do tempo de engajamento para 15 minutos.',
+        bim3: 'Associação de pictogramas a palavras funcionais em CAIXA ALTA relacionadas ao ambiente escolar e ciências.',
+        bim4: 'Generalização do uso da prancha CAA com diferentes interlocutores da escola e planejamento da continuidade para o 4º Ano.',
+        orientacaoRegente:
+          'Apresentar apenas uma atividade curta por folha em CAIXA ALTA com pictogramas limpos; avisar transições com cartão visual antes de encerrar a tarefa; respeitar pausas sensoriais combinadas.',
+        orientacaoColaborativo:
+          'Atuar na antecipação visual das aulas da turma, apoiar o uso funcional da CAA em sala e adaptar materiais manipuláveis.',
+        orientacaoGestao:
+          'Disponibilizar espaço calmo de autorregulação próximo à sala, orientar equipe da merenda e inspetores sobre os cartões visuais de Miguel e evitar sinais sonoros estridentes sem aviso prévio.',
+        materiaisAdaptados:
+          'Prancha CAA/PECS plastificada com velcro, tira de rotina visual (PRIMEIRO → DEPOIS → FIM) em CAIXA ALTA, fone abafador de ruídos, peças geométricas táteis e temporizador visual silencioso.',
+        pddePaulista:
+          'Fones abafadores de ruído de proteção auditiva, temporizadores visuais silenciosos, pranchas e pastas de comunicação alternativa com velcro e kits de blocos geométricos táteis.',
+        superacaoBarreiras:
+          'Reduzir poluição visual e sonora na sala de aula, assegurar previsibilidade nas trocas de atividade e capacitar toda a equipe escolar no uso da Comunicação Alternativa.',
+        localData: 'Município Exemplo/SP, 22 de fevereiro de 2026.',
+        regente1Nome: 'Prof.ª Beatriz Lemos',
+        regente1Componente: 'Polivalente (3º Ano C)',
+        regente2Nome: 'Prof. Carlos Almeida',
+        regente2Componente: 'Matemática / Ciências',
+        origem: 'ANEXO III – PAEE Oficial (Demonstração)',
+      }),
       paeeSupports: [
         {
           id: 'demo_sup_miguel_1',
@@ -487,7 +1104,7 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
           responsibleRole: 'Professor(a) AEE, profissional de apoio e regente',
           outcomeStatus: 'observado',
           outcomeDescription: 'Reduz desregulação sensorial e favorece respostas por apontamento/cartões.',
-          originReference: 'Estudo de Caso e Escuta Familiar 2026',
+          originReference: 'ANEXO III – PAEE 2026 (Miguel T.)',
         },
       ],
       conflicts: [],
@@ -496,7 +1113,7 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
       missingRequestedFiles: [],
       consultedSources: [],
     },
-    hasOutputFile: false,
+    hasOutputFile: true,
     outputFileExt: 'docx',
     previousVersionId: null,
     reviewedByName: 'Coord.ª Helena Martins',
@@ -504,6 +1121,431 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     createdAt: now,
     updatedAt: now,
   };
+
+  const docPeiMiguel: PedagogicalDocument = {
+    id: 'demo_doc_pei_miguel',
+    studentId: miguel.id,
+    workspaceId: wsId,
+    docType: 'pei',
+    title: 'ANEXO IV – PEI 1º Bimestre · Matemática — Miguel T.',
+    subject: 'Matemática',
+    gradeLevel: '3º Ano EF',
+    schoolYear: '2026',
+    bimester: '1º Bimestre',
+    authorName: 'Prof.ª Beatriz Lemos',
+    informedDate: '2026-03-04',
+    versionNumber: 1,
+    status: 'revisada_pela_equipe',
+    sourceIds: [],
+    templateSourceId: null,
+    content: {
+      guidanceGreeting: 'Olá professor,',
+      generationMode: 'extracao_local',
+      templateFormatNote: 'Preenchido integralmente no modelo oficial ANEXO IV – PEI com dados fictícios de demonstração.',
+      templateEditableUsed: true,
+      fields: makeOfficialPeiFields({
+        estudante: 'Miguel Teixeira (Estudante Fictício · MT-3C)',
+        professorRegente: 'Prof.ª Beatriz Lemos',
+        componente: 'Matemática',
+        serie: '3º Ano EF · Turma C',
+        periodo: '1° Bimestre',
+        ensinoColaborativo: 'Prof.ª Renata Nogueira',
+        aee: 'Prof.ª Mariana Costa',
+        habilidades:
+          '(EF03MA15) Classificar e comparar figuras planas (triângulo, quadrado, retângulo, trapézio e paralelogramo) em relação a seus lados e vértices, com apoio de peças concretas e pareamento visual.\n(EF03MA01) Ler, escrever e comparar números naturais com apoio concreto e correspondência visual inicial.',
+        conteudos:
+          'Reconhecimento e pareamento de figuras geométricas planas (círculo, quadrado e triângulo); classificação por forma e cor com materiais concretos; sequência estruturada de tarefas (PRIMEIRO → DEPOIS → FIM).',
+        estrategias:
+          'Apresentar tira de rotina visual antes de iniciar; utilizar comandos curtíssimos em CAIXA ALTA com uma ação por etapa; priorizar manipulação concreta e pareamento antes da ficha; oferecer pausa sensorial planejada após cada conclusão.',
+        recursosAcessibilidade:
+          'Prancha CAA/PECS, cartões de rotina visual TEACCH em CAIXA ALTA, peças geométricas concretas em alto contraste, fone abafador de ruídos e folhas sem excesso de estímulos visuais.',
+        instrumentosAcompanhamento:
+          'Registro sistemático de respostas por apontamento, encaixe ou escolha de cartões CAA; observação do tempo de engajamento e nível de apoio na plataforma ApoIA.Edu.',
+        materiaisComplementares:
+          'Blocos lógicos táteis, pranchas de pareamento de figuras geométricas com velcro, jogos concretos de classificação por cor e forma e cartões pictográficos em caixa alta.',
+        localData: 'Município Exemplo/SP, 04 de março de 2026.',
+        origem: 'ANEXO IV – PEI Oficial (Demonstração)',
+      }),
+      peiObjectives: [
+        {
+          id: 'demo_pei_miguel_1',
+          subject: 'Matemática',
+          bimester: '1º Bimestre',
+          skillCode: 'EF03MA15',
+          skillDescription:
+            'Classificar e comparar figuras geométricas planas com apoio concreto e pareamento visual.',
+          adaptedObjective:
+            'Parear e classificar figuras geométricas básicas (CÍRCULO, QUADRADO, TRIÂNGULO) seguindo rotina visual em CAIXA ALTA e respondendo por encaixe ou prancha CAA.',
+          strategies: 'Rotina visual PRIMEIRO → DEPOIS → FIM, comandos curtos em CAIXA ALTA e pausas sensoriais.',
+          resources: 'Peças geométricas concretas, prancha CAA/PECS e fone abafador de ruídos.',
+          participationModes: 'Manipulação concreta, apontamento e seleção de cartões CAA.',
+          monitoringInstruments: 'Observação estruturada de autonomia e registro de aplicações no ApoIA.Edu.',
+          successCriteria: 'Realizar pareamento das 3 figuras geométricas básicas com apoio pontual.',
+          barrier: 'Sobrecarga sensorial e excesso de estímulos visuais em folhas extensas.',
+          supportOrStrategy: 'Rotina TEACCH + prancha CAA + fone abafador (PAEE)',
+          outcomeType: 'observado',
+          outcomeText: 'Realiza pareamento das formas com boa autorregulação em ambiente estruturado.',
+          originKind: 'informacao_documentada',
+          originReference: 'ANEXO IV – PEI + PAEE 2026 (Miguel T.)',
+        },
+      ],
+      conflicts: [],
+      narrativeGaps: [],
+      pendingItems: [],
+      missingRequestedFiles: [],
+      consultedSources: [],
+    },
+    hasOutputFile: true,
+    outputFileExt: 'docx',
+    previousVersionId: null,
+    reviewedByName: 'Coord.ª Helena Martins',
+    reviewedAt: '2026-03-05T09:00:00.000Z',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  // ==================== ESTUDOS DE CASO DEMONSTRATIVOS (ANEXO II – RESOLUÇÃO SEDUC Nº 129/2025) ====================
+
+  const docEstudoSofia: PedagogicalDocument = {
+    id: 'demo_doc_estudo_sofia',
+    studentId: sofia.id,
+    workspaceId: wsId,
+    docType: 'estudo_de_caso',
+    title: 'ANEXO II – Estudo de Caso 2026 — Sofia R. (DI · Não alfabetizada)',
+    subject: 'Estudo de Caso · SEDUC nº 129/2025',
+    gradeLevel: '2º Ano EF',
+    schoolYear: '2026',
+    bimester: '1º Bimestre',
+    authorName: 'Prof.ª Mariana Costa (AEE)',
+    informedDate: '2026-02-18',
+    versionNumber: 1,
+    status: 'revisada_pela_equipe',
+    sourceIds: ['demo_src_forms_sofia'],
+    templateSourceId: null,
+    content: {
+      generationMode: 'extracao_local',
+      templateFormatNote: 'Preenchido integralmente no modelo oficial ANEXO II – Estudo de Caso (Resolução SEDUC nº 129/2025) com dados fictícios.',
+      templateEditableUsed: true,
+      fields: makeOfficialEstudoDeCasoFields({
+        nome: 'Sofia Ribeiro (Estudante Fictícia)',
+        dataNascimento: '14/05/2018',
+        idade: '7 anos',
+        anoSerie: '2º Ano A',
+        turno: 'Manhã',
+        endereco: 'Rua das Acácias, nº 45, Bairro Jardim das Flores — Município Exemplo/SP',
+        responsaveis: 'Ana Paula Ribeiro (mãe) e Roberto Ribeiro (pai)',
+        telefone: '(11) 99000-0101 (fictício)',
+        emergencia: 'Ana Paula Ribeiro — WhatsApp (11) 99000-0101',
+        elegibilidade: 'Deficiência Intelectual',
+        nivelApoio: 'Nível de Apoio 2',
+        estudanteQ1: 'Sim, gosta muito da escola, especialmente dos momentos de música e parque. Tem boa relação com colegas e proximidade com a colega Laura.',
+        estudanteQ2: 'Gosta de atividades com imagens reais de animais, músicas e pareamento. Sente maior desafio em folhas longas com textos extensos ou letra cursiva.',
+        estudanteQ3: 'Expressa suas necessidades por frases curtas, gestos, apontamento e uso de cartões visuais em caixa alta.',
+        estudanteQ4: 'Pede ajuda quando não reconhece uma palavra ou quando a tarefa tem muitas instruções. Demonstra carinho e confiança nas professoras.',
+        estudanteQ5: 'Responde muito bem aos cartões em CAIXA ALTA e letras móveis; beneficia-se de mais jogos de pareamento visual em sala comum.',
+        escolaQ1: 'Participa de todas as atividades escolares quando recebe mediação visual e comandos fracionados.',
+        escolaQ2: 'Os professores observam curiosidade por animais e histórias cantadas, com motivação elevada ao usar recursos concretos.',
+        escolaQ3: 'Reconhece cores, figuras reais e vogais iniciais em caixa alta; apresenta desafio na leitura convencional e na escrita autônoma.',
+        escolaQ4: 'A turma é acolhedora e colabora nas atividades em dupla com Sofia.',
+        escolaQ5: 'A comunidade escolar percebe Sofia como afetiva, participativa e bem integrada à rotina da unidade.',
+        escolaQ6: 'Barreiras metodológicas e comunicacionais quando materiais impressos utilizam fonte pequena, letra cursiva ou excesso de estímulos visuais simultâneos.',
+        familiaQ1: 'A família avalia positivamente o acolhimento escolar e relata que Sofia vai motivada para a aula.',
+        familiaQ2: 'Sim, participa regularmente de reuniões, conselhos e atendimentos de orientação.',
+        familiaQ3: 'Sim, acompanha o desenvolvimento do PEI/PAEE e dialoga de forma construtiva com a gestão.',
+        familiaQ4: 'Identifica boa memória musical e visual; aponta necessidade de apoio contínuo na alfabetização inicial e na autonomia para organização de materiais.',
+        familiaQ5: 'Espera avanços graduais na leitura funcional em caixa alta, ampliação de vocabulário e autonomia cotidiana.',
+        familiaQ6: 'Deseja que Sofia desenvolva autonomia social e funcional ao longo da escolarização.',
+        familiaQ7: 'Em momentos de cansaço ou frustração, prefere pausas breves com música calma e reorganização visual da rotina.',
+        familiaQ8: 'Sem restrições alimentares; necessita lembretes visuais gentis para organizar o estojo e a mochila.',
+        familiaQ9: 'Realiza acompanhamento em Fonoaudiologia (1x por semana) e Terapia Ocupacional (1x por semana).',
+        clinicoEspecialidade: 'Fonoaudiologia e Terapia Ocupacional',
+        clinicoProfissional: 'Dra. Camila Duarte (fictícia)',
+        clinicoContato: '(11) 98888-0101 (fictício)',
+        clinicoLocal: 'Centro Municipal de Reabilitação (fictício)',
+        clinicoHorario: '14h00 às 14h45',
+        clinicoDias: 'Terças e quintas-feiras',
+        autorizaContato: 'SIM',
+        autorizaEspecificar: 'Troca de orientações pedagógicas e estratégias de comunicação funcional com a fonoaudióloga.',
+        autorizaEmail: 'contato.fono.exemplo@saude.exemplo.gov.br',
+        espQ1: 'Pré-silábico em transição para silábico: reconhece vogais iniciais e palavras familiares em CAIXA ALTA com apoio de imagem real e letras móveis; ainda não realiza leitura convencional.',
+        espQ2: 'Realiza contagem concreta até 10 com apoio manipulativo e pareamento de quantidades; ainda em construção inicial da adição com objetos concretos.',
+        espQ3: 'Não apresenta estereotipias motoras ou vocais significativas; ocasionalmente repete refrões de cantigas ao iniciar uma tarefa.',
+        espQ4: 'Interesse acentuado por animais da fauna brasileira e instrumentos musicais, utilizado de forma contextualizada.',
+        espQ5: 'Fala oral com frases curtas, apoiada por gestos, apontamento e cartões visuais em CAIXA ALTA.',
+        espQ6: 'Coordenação ampla preservada; coordenação motora fina em desenvolvimento, beneficiando-se de lápis triangular engrossado e linhas ampliadas.',
+        espQ7: 'Sim: textos integralmente em CAIXA ALTA (fonte bastão ampliada), alto contraste, espaçamento amplo, poucas figuras grandes por folha e letras móveis.',
+        origem: 'ANEXO II – Estudo de Caso 2026 (Sofia R. — Dados fictícios)',
+      }),
+      conflicts: [],
+      narrativeGaps: [],
+      pendingItems: [],
+      missingRequestedFiles: [],
+      consultedSources: [],
+    },
+    hasOutputFile: true,
+    outputFileExt: 'docx',
+    previousVersionId: null,
+    reviewedByName: 'Coord.ª Helena Martins',
+    reviewedAt: '2026-02-20T09:00:00.000Z',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const docEstudoClara: PedagogicalDocument = {
+    id: 'demo_doc_estudo_clara',
+    studentId: clara.id,
+    workspaceId: wsId,
+    docType: 'estudo_de_caso',
+    title: 'ANEXO II – Estudo de Caso 2026 — Clara V. (DI · Alfabetizada)',
+    subject: 'Estudo de Caso · SEDUC nº 129/2025',
+    gradeLevel: '5º Ano EF',
+    schoolYear: '2026',
+    bimester: '1º Bimestre',
+    authorName: 'Prof.ª Mariana Costa (AEE)',
+    informedDate: '2026-02-18',
+    versionNumber: 1,
+    status: 'revisada_pela_equipe',
+    sourceIds: [],
+    templateSourceId: null,
+    content: {
+      generationMode: 'extracao_local',
+      templateFormatNote: 'Preenchido integralmente no modelo oficial ANEXO II – Estudo de Caso (Resolução SEDUC nº 129/2025) com dados fictícios.',
+      templateEditableUsed: true,
+      fields: makeOfficialEstudoDeCasoFields({
+        nome: 'Clara Vasconcelos (Estudante Fictícia)',
+        dataNascimento: '09/08/2015',
+        idade: '10 anos',
+        anoSerie: '5º Ano B',
+        turno: 'Manhã',
+        endereco: 'Rua Ipê Amarelo, nº 210, Bairro Vila Nova — Município Exemplo/SP',
+        responsaveis: 'Fernanda Vasconcelos (mãe)',
+        telefone: '(11) 99000-0202 (fictício)',
+        emergencia: 'Fernanda Vasconcelos — WhatsApp (11) 99000-0202',
+        elegibilidade: 'Deficiência Intelectual',
+        nivelApoio: 'Nível de Apoio 1',
+        estudanteQ1: 'Gosta bastante da escola e tem bom vínculo com os colegas, especialmente em atividades de leitura compartilhada e projetos de horta.',
+        estudanteQ2: 'Gosta de ler histórias ilustradas, pesquisar plantas e trabalhar em dupla. Encontra maior desafio em problemas matemáticos longos com várias etapas.',
+        estudanteQ3: 'Expressa suas necessidades e opiniões verbalmente e por escrito de forma clara.',
+        estudanteQ4: 'Costuma pedir ajuda quando encontra palavras desconhecidas ou enunciados extensos; tem relação respeitosa e próxima com os docentes.',
+        estudanteQ5: 'Aprecia os roteiros numerados na carteira e o glossário ilustrado; gostaria de continuar contando com tempo estendido nas avaliações.',
+        escolaQ1: 'Participa de todas as aulas e espaços escolares com boa autonomia.',
+        escolaQ2: 'Os professores destacam o esforço constante de Clara e seu interesse por Ciências e projetos coletivos.',
+        escolaQ3: 'Lê e escreve frases e parágrafos curtos com autonomia; precisa de fracionamento em etapas e exemplos concretos para inferências abstratas.',
+        escolaQ4: 'Turma participativa e colaborativa, com boa integração social.',
+        escolaQ5: 'Percebida pela equipe escolar como cordial, dedicada e organizada quando dispõe de checklist de etapas.',
+        escolaQ6: 'Enunciados extensos sem destaque de palavras-chave, linguagem figurada sem explicação prévia e excesso de instruções no mesmo parágrafo.',
+        familiaQ1: 'A família valoriza o acompanhamento da escola e observa evolução na leitura e na confiança da estudante.',
+        familiaQ2: 'Participa de todas as reuniões bimestrais e eventos culturais.',
+        familiaQ3: 'Conhece os direitos à educação inclusiva e atua em parceria com a equipe escolar.',
+        familiaQ4: 'Destaca a empatia e a memória para histórias; aponta dificuldade com cálculos abstratos e organização do tempo em tarefas longas.',
+        familiaQ5: 'Espera consolidação da compreensão leitora e autonomia nos estudos do Ensino Fundamental II.',
+        familiaQ6: 'Deseja que Clara escolha uma profissão alinhada aos seus interesses, como áreas ligadas à natureza ou educação.',
+        familiaQ7: 'Diante de frustração com exercícios difíceis, responde bem à pausa curta, respiração orientada e divisão da tarefa em partes menores.',
+        familiaQ8: 'Nenhuma necessidade específica de alimentação ou higiene; total autonomia no cotidiano escolar.',
+        familiaQ9: 'Acompanhamento em Psicopedagogia quinzenal na rede municipal.',
+        clinicoEspecialidade: 'Psicopedagogia',
+        clinicoProfissional: 'Esp. Juliana Prado (fictícia)',
+        clinicoContato: '(11) 98888-0202 (fictício)',
+        clinicoLocal: 'Núcleo de Apoio Pedagógico Municipal (fictício)',
+        clinicoHorario: '15h00 às 15h50',
+        clinicoDias: 'Quartas-feiras (quinzenal)',
+        autorizaContato: 'SIM',
+        autorizaEspecificar: 'Alinhamento sobre estratégias de leitura compreensiva e resolução de problemas em etapas.',
+        autorizaEmail: 'psicoped.exemplo@saude.exemplo.gov.br',
+        espQ1: 'Alfabético: lê e escreve textos curtos e frases com autonomia e correspondência fonema-grafema consolidada; necessita mediação para inferências implícitas.',
+        espQ2: 'Realiza adição e subtração com autonomia usando apoio visual; multiplicação e divisão em consolidação com tabela de apoio e situações-problema fracionadas.',
+        espQ3: 'Não apresenta comportamentos repetitivos ou estereotipados.',
+        espQ4: 'Não apresenta hiperfoco restritivo; possui interesse saudável por natureza, hortas e quadrinhos.',
+        espQ5: 'Comunicação oral e escrita fluentes e claras; compreende melhor comandos objetivos e numerados.',
+        espQ6: 'Desenvolvimento motor amplo e fino adequado à faixa etária.',
+        espQ7: 'Sim: textos com espaçamento ampliado, palavras-chave em negrito, glossário ilustrado de termos novos e organizadores gráficos simples.',
+        origem: 'ANEXO II – Estudo de Caso 2026 (Clara V. — Dados fictícios)',
+      }),
+      conflicts: [],
+      narrativeGaps: [],
+      pendingItems: [],
+      missingRequestedFiles: [],
+      consultedSources: [],
+    },
+    hasOutputFile: true,
+    outputFileExt: 'docx',
+    previousVersionId: null,
+    reviewedByName: 'Coord.ª Helena Martins',
+    reviewedAt: '2026-02-20T09:10:00.000Z',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const docEstudoLucas: PedagogicalDocument = {
+    id: 'demo_doc_estudo_lucas',
+    studentId: lucas.id,
+    workspaceId: wsId,
+    docType: 'estudo_de_caso',
+    title: 'ANEXO II – Estudo de Caso 2026 — Lucas M. (Paraplegia · Alfabetizado)',
+    subject: 'Estudo de Caso · SEDUC nº 129/2025',
+    gradeLevel: '6º Ano EF',
+    schoolYear: '2026',
+    bimester: '1º Bimestre',
+    authorName: 'Prof.ª Mariana Costa (AEE)',
+    informedDate: '2026-02-18',
+    versionNumber: 1,
+    status: 'revisada_pela_equipe',
+    sourceIds: [],
+    templateSourceId: null,
+    content: {
+      generationMode: 'extracao_local',
+      templateFormatNote: 'Preenchido integralmente no modelo oficial ANEXO II – Estudo de Caso (Resolução SEDUC nº 129/2025) com dados fictícios.',
+      templateEditableUsed: true,
+      fields: makeOfficialEstudoDeCasoFields({
+        nome: 'Lucas Mendes (Estudante Fictício)',
+        dataNascimento: '22/03/2014',
+        idade: '11 anos',
+        anoSerie: '6º Ano A',
+        turno: 'Manhã',
+        endereco: 'Av. dos Bandeirantes, nº 890, Bairro Santa Clara — Município Exemplo/SP',
+        responsaveis: 'Carlos Mendes (pai) e Patrícia Mendes (mãe)',
+        telefone: '(11) 99000-0303 (fictício)',
+        emergencia: 'Patrícia Mendes — WhatsApp (11) 99000-0303',
+        elegibilidade: 'Deficiência Física',
+        nivelApoio: 'Nível de Apoio 1',
+        estudanteQ1: 'Gosta muito da escola, especialmente de Ciências, Matemática e Educação Física adaptada. Tem grupo ativo de amigos na turma.',
+        estudanteQ2: 'Gosta de debates científicos, astronomia, robótica e projetos em grupo. Considera desafiadoras apenas atividades em espaços sem acesso adequado para cadeira de rodas.',
+        estudanteQ3: 'Comunica-se verbalmente e por escrito com clareza, autonomia e excelente capacidade argumentativa.',
+        estudanteQ4: 'Solicita apoio pontual apenas quando algum mobiliário ou espaço físico impede o acesso autônomo; elogia os professores.',
+        estudanteQ5: 'Está satisfeito com a carteira adaptada em sala e sugere ajuste definitivo na altura da bancada do laboratório de Ciências.',
+        escolaQ1: 'Participa de todas as aulas; há necessidade de garantir rotas livres e mesas adaptadas no laboratório e na biblioteca.',
+        escolaQ2: 'Os professores destacam liderança positiva, curiosidade científica e plena autonomia cognitiva compatível com o 6º Ano.',
+        escolaQ3: 'Desempenho escolar excelente, com leitura fluente e raciocínio lógico avançado; não necessita redução cognitiva, apenas acessibilidade arquitetônica e ergonômica.',
+        escolaQ4: 'Excelente vínculo afetivo e social com a turma; atua frequentemente como relator em trabalhos em grupo.',
+        escolaQ5: 'A comunidade escolar reconhece Lucas como estudante protagonista, participativo e respeitado pelos colegas.',
+        escolaQ6: 'Barreiras estritamente arquitetônicas e ergonômicas: corredores estreitos entre fileiras, bancada alta no laboratório e necessidade de manutenção de rampas.',
+        familiaQ1: 'A família está satisfeita com o desempenho acadêmico e reforça a importância da acessibilidade física contínua.',
+        familiaQ2: 'Sim, participa ativamente das reuniões e do Conselho de Escola.',
+        familiaQ3: 'Sim, conhece plenamente a legislação de acessibilidade e colabora com sugestões práticas à gestão.',
+        familiaQ4: 'Destaca a autonomia intelectual e o entusiasmo por tecnologia; reforça a necessidade de mobiliário ergonômico e banheiro acessível sempre desobstruído.',
+        familiaQ5: 'Espera progressão plena no Ensino Fundamental e Médio com acesso a projetos de iniciação científica.',
+        familiaQ6: 'A família incentiva o interesse de Lucas por engenharia, ciência da computação ou astronomia.',
+        familiaQ7: 'Apresenta boa autorregulação emocional e resolve contratempos por meio do diálogo.',
+        familiaQ8: 'Usuário de cadeira de rodas manual; autonomia nas transferências e uso de banheiro adaptado, necessitando espaço livre de circulação.',
+        familiaQ9: 'Realiza Fisioterapia Motora (2x por semana) e acompanhamento esportivo em basquete em cadeira de rodas.',
+        clinicoEspecialidade: 'Fisioterapia Motora',
+        clinicoProfissional: 'Dr. Ricardo Lopes (fictício)',
+        clinicoContato: '(11) 98888-0303 (fictício)',
+        clinicoLocal: 'Clínica Escola de Fisioterapia (fictício)',
+        clinicoHorario: '16h00 às 17h00',
+        clinicoDias: 'Segundas e quartas-feiras',
+        autorizaContato: 'SIM',
+        autorizaEspecificar: 'Orientações ergonômicas de postura e adequação de mobiliário escolar.',
+        autorizaEmail: 'fisio.exemplo@saude.exemplo.gov.br',
+        espQ1: 'Alfabético pleno: leitura fluente, interpretação crítica e produção textual compatível com o 6º Ano do Ensino Fundamental.',
+        espQ2: 'Domina integralmente as quatro operações matemáticas e resolve situações-problema complexas com autonomia.',
+        espQ3: 'Não apresenta comportamentos repetitivos ou estereotipados.',
+        espQ4: 'Não apresenta hiperfoco restritivo; possui interesse destacado por astronomia, robótica e esportes adaptados.',
+        espQ5: 'Comunicação oral e escrita fluentes, sem necessidade de recursos de comunicação alternativa.',
+        espQ6: 'Paraplegia (deficiência física em membros inferiores); plena coordenação motora de membros superiores e escrita cursiva/digital autônoma.',
+        espQ7: 'Sim: acessibilidade arquitetônica (rampas e circulação livre), mesa/carteira com recorte ergonômico para cadeira de rodas, bancada acessível no laboratório e inclusão plena nas aulas de Educação Física adaptada.',
+        origem: 'ANEXO II – Estudo de Caso 2026 (Lucas M. — Dados fictícios)',
+      }),
+      conflicts: [],
+      narrativeGaps: [],
+      pendingItems: [],
+      missingRequestedFiles: [],
+      consultedSources: [],
+    },
+    hasOutputFile: true,
+    outputFileExt: 'docx',
+    previousVersionId: null,
+    reviewedByName: 'Coord.ª Helena Martins',
+    reviewedAt: '2026-02-20T09:20:00.000Z',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const docEstudoMiguel: PedagogicalDocument = {
+    id: 'demo_doc_estudo_miguel',
+    studentId: miguel.id,
+    workspaceId: wsId,
+    docType: 'estudo_de_caso',
+    title: 'ANEXO II – Estudo de Caso 2026 — Miguel T. (TEA Nível 2 · Alfabetização inicial)',
+    subject: 'Estudo de Caso · SEDUC nº 129/2025',
+    gradeLevel: '3º Ano EF',
+    schoolYear: '2026',
+    bimester: '1º Bimestre',
+    authorName: 'Prof.ª Mariana Costa (AEE)',
+    informedDate: '2026-02-18',
+    versionNumber: 1,
+    status: 'revisada_pela_equipe',
+    sourceIds: [],
+    templateSourceId: null,
+    content: {
+      generationMode: 'extracao_local',
+      templateFormatNote: 'Preenchido integralmente no modelo oficial ANEXO II – Estudo de Caso (Resolução SEDUC nº 129/2025) com dados fictícios.',
+      templateEditableUsed: true,
+      fields: makeOfficialEstudoDeCasoFields({
+        nome: 'Miguel Torres (Estudante Fictício)',
+        dataNascimento: '11/11/2017',
+        idade: '8 anos',
+        anoSerie: '3º Ano A',
+        turno: 'Manhã',
+        endereco: 'Rua Serra Azul, nº 78, Bairro Parque Verde — Município Exemplo/SP',
+        responsaveis: 'Daniela Torres (mãe) e Eduardo Torres (pai)',
+        telefone: '(11) 99000-0404 (fictício)',
+        emergencia: 'Daniela Torres — WhatsApp (11) 99000-0404',
+        elegibilidade: 'Transtorno do Espectro Autista - TEA',
+        nivelApoio: 'Nível de Apoio 2',
+        estudanteQ1: 'Gosta da rotina estruturada da sala de aula e da Sala de Recursos. Interage melhor em atividades em dupla ou pequenos grupos com regras claras.',
+        estudanteQ2: 'Gosta de encaixes geométricos, sequências lógicas e atividades com apoio visual objetivo. Ambientes muito barulhentos e mudanças bruscas de rotina são desafiadores.',
+        estudanteQ3: 'Expressa necessidades com frases objetivas e, em momentos de maior sobrecarga sensorial, utiliza prancha de comunicação alternativa (CAA) e cartões de pausa.',
+        estudanteQ4: 'Pede ajuda apontando no roteiro visual ou entregando o cartão de apoio à professora.',
+        estudanteQ5: 'Responde muito bem ao abafador de ruídos em momentos barulhentos e à agenda visual na carteira.',
+        escolaQ1: 'Participa das aulas e espaços escolares quando há previsibilidade das transições e redução de sobrecarga auditiva.',
+        escolaQ2: 'Os professores destacam ótima memória visual, atenção a padrões numéricos e avanço consistente com rotinas previsíveis.',
+        escolaQ3: 'Reconhece palavras familiares em caixa alta e formas geométricas com facilidade; necessita mediação em tarefas abertas e apoio na interação social em grandes grupos.',
+        escolaQ4: 'A turma demonstra respeito ao espaço sensorial de Miguel e participa de jogos estruturados junto com ele.',
+        escolaQ5: 'A comunidade escolar observa evolução expressiva na comunicação funcional desde a adoção da agenda visual.',
+        escolaQ6: 'Barreiras sensoriais (sinal estridente e ruído excessivo no pátio), mudanças inesperadas sem aviso prévio e enunciados extensos sem suporte visual.',
+        familiaQ1: 'A família relata satisfação com o acolhimento e a constância da comunicação entre casa e escola.',
+        familiaQ2: 'Sim, participa de reuniões periódicas e compartilha estratégias que funcionam em casa.',
+        familiaQ3: 'Sim, acompanha ativamente as garantias previstas na legislação educacional inclusiva.',
+        familiaQ4: 'Destaca facilidade com números, padrões e organização visual; aponta sensibilidade auditiva e necessidade de antecipação de mudanças.',
+        familiaQ5: 'Espera consolidação da alfabetização, ampliação da comunicação funcional e participação social respeitosa.',
+        familiaQ6: 'Deseja que Miguel desenvolva autonomia e possa explorar seus talentos em áreas lógicas ou tecnológicas no futuro.',
+        familiaQ7: 'Em momentos de sobrecarga sensorial, utiliza abafador auricular e pausa de 3 a 5 minutos em espaço calmo, retomando a atividade com tranquilidade.',
+        familiaQ8: 'Seletividade alimentar leve (prefere alimentos separados no prato) e sensibilidade a sons muito agudos.',
+        familiaQ9: 'Realiza Fonoaudiologia (2x/semana), Terapia Ocupacional com integração sensorial (1x/semana) e Psicologia (1x/semana).',
+        clinicoEspecialidade: 'Fonoaudiologia, Terapia Ocupacional e Psicologia',
+        clinicoProfissional: 'Equipe Multiprofissional — Coord. Dra. Beatriz Neri (fictícia)',
+        clinicoContato: '(11) 98888-0404 (fictício)',
+        clinicoLocal: 'Clínica Integrar Exemplo (fictício)',
+        clinicoHorario: '14h00 às 16h00',
+        clinicoDias: 'Segundas, quartas e sextas-feiras',
+        autorizaContato: 'SIM',
+        autorizaEspecificar: 'Alinhamento trimestral sobre prancha de CAA e estratégias de regulação sensorial.',
+        autorizaEmail: 'equipe.integrar.exemplo@saude.exemplo.gov.br',
+        espQ1: 'Silábico-alfabético: lê palavras simples e familiares em CAIXA ALTA e constrói palavras com letras móveis ou escrita guiada; em transição para leitura de frases curtas.',
+        espQ2: 'Identifica números, sequências e realiza adições e subtrações simples com apoio concreto/visual; multiplicação e divisão ainda não iniciadas.',
+        espQ3: 'Em situações de ruído intenso ou espera prolongada, apresenta movimentação rítmica das mãos (flapping) como estratégia de autorregulação.',
+        espQ4: 'Interesse intenso por trens, mapas de estações e sequências geométricas (usado somente quando alinhado ao objetivo pedagógico da aula).',
+        espQ5: 'Fala oral com frases diretas no cotidiano e uso complementar de prancha de CAA (cartões pictográficos e texto em caixa alta) em situações novas ou de cansaço.',
+        espQ6: 'Coordenação ampla preservada; na coordenação motora fina beneficia-se de pauta ampliada e atividades objetivas sem cópia excessiva.',
+        espQ7: 'Sim: agenda visual de rotina na carteira, abafador de ruídos, materiais em CAIXA ALTA com layout limpo, instruções passo a passo e prancha de CAA.',
+        origem: 'ANEXO II – Estudo de Caso 2026 (Miguel T. — Dados fictícios)',
+      }),
+      conflicts: [],
+      narrativeGaps: [],
+      pendingItems: [],
+      missingRequestedFiles: [],
+      consultedSources: [],
+    },
+    hasOutputFile: true,
+    outputFileExt: 'docx',
+    previousVersionId: null,
+    reviewedByName: 'Coord.ª Helena Martins',
+    reviewedAt: '2026-02-20T09:30:00.000Z',
+    createdAt: now,
+    updatedAt: now,
+  };
+
 
   // ==================== ATIVIDADES DEMONSTRATIVAS (1+ POR PERFIL) ====================
   // 1) Sofia R. (DI · Não alfabetizada) -> TODOS OS TEXTOS DA FOLHA EM CAIXA ALTA
@@ -2129,11 +3171,11 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     studentId: incomingBeatriz.id,
     workspaceId: wsId,
     docType: 'paee',
-    title: 'PAEE 2026 — Beatriz S. (Transferência E.M.E.F. Paulo Freire)',
+    title: 'ANEXO III – PAEE 2026 — Beatriz S. (Transferência E.M.E.F. Paulo Freire)',
     subject: 'Atendimento Educacional Especializado',
     gradeLevel: '4º Ano EF',
     schoolYear: '2026',
-    bimester: 'Anual (4 bimestres)',
+    bimester: '1º ao 4º Bimestre',
     authorName: 'Coord. Roberto Dias (Escola de Origem)',
     informedDate: '2026-05-10',
     versionNumber: 1,
@@ -2142,9 +3184,45 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     templateSourceId: null,
     content: {
       generationMode: 'extracao_local',
-      templateFormatNote: 'PAEE transferido da escola anterior para continuidade pedagógica.',
+      templateFormatNote: 'Preenchido integralmente no modelo oficial ANEXO III – PAEE para continuidade após transferência escolar.',
       templateEditableUsed: true,
-      fields: [],
+      fields: makeOfficialPaeeFields({
+        bimestre: '( X ) 1º ao 4º Bimestre · Ano Letivo 2026',
+        nomeCompleto: 'Beatriz Santana (Estudante Fictícia)',
+        dataNascimento: '05/09/2016',
+        idade: '9 anos',
+        sexo: 'Feminino',
+        escola: 'E.M.E.F. Paulo Freire (Transferida para E.M. Horizonte Inclusivo)',
+        anoTurma: '4º Ano B',
+        turno: 'Tarde',
+        elegibilidade: 'Transtorno do Espectro Autista - TEA',
+        nivelApoio: 'Nível 1',
+        observacoes: 'Estudante alfabetizada com excelente memória visual; necessita avisos prévios para mudanças de rotina e linguagem objetiva.',
+        estudoDeCaso:
+          'Beatriz apresenta leitura fluente e ótimo desempenho em Ciências e Geografia. Sente desconforto em transições súbitas sem aviso prévio e em ambientes muito ruidosos durante provas.',
+        servicos: 'Recursos Pedagógicos, de Acessibilidade e de Tecnologia Assistiva.',
+        profissionalApoio: 'Não — Plena autonomia nas rotinas de alimentação, higiene, locomoção e autocuidado.',
+        socializacao: 'Grupos de jogos de estratégia, projetos de ciências em pares definidos previamente e clube de leitura.',
+        motivosApoio: 'Apoiar habilidades socioemocionais, flexibilidade cognitiva em mudanças de rotina e adaptação à nova unidade escolar.',
+        habilidadesAee: 'Estratégias de autorregulação em transições, interpretação de linguagem figurada e organização de rotinas de estudo.',
+        estrategiasAee: 'Agenda visual semanal, cartões de antecipação de eventos escolares e jogos de regras compartilhadas.',
+        bim1: 'Diagnóstico pedagógico e consolidação da agenda visual diária na carteira.',
+        bim2: 'Acolhimento na transferência escolar com apresentação prévia dos espaços e professores.',
+        bim3: 'Ampliação da participação em trabalhos em grupo com papéis claros definidos.',
+        bim4: 'Avaliação da autonomia nas transições escolares e preparação para o 5º Ano.',
+        orientacaoRegente: 'Fornecer instruções literais e diretas; avisar mudanças de horário com 5 minutos de antecedência.',
+        orientacaoColaborativo: 'Acompanhar atividades coletivas de maior ruído apoiando pausas breves quando solicitadas.',
+        orientacaoGestao: 'Comunicar previamente mudanças de calendário escolar à família e garantir sala calma para avaliações quando necessário.',
+        materiaisAdaptados: 'Agenda visual do dia na carteira, cartão de combinados da aula e fone de atenuação sonora opcional.',
+        pddePaulista: 'Jogos de estratégia e lógica, quadros magnéticos de organização de rotina e acervo ilustrado de ciências.',
+        superacaoBarreiras: 'Promover previsibilidade na comunicação escolar e oferecer espaço silencioso durante avaliações escritas.',
+        localData: 'Município Exemplo/SP, 10 de maio de 2026.',
+        regente1Nome: 'Prof.ª Renata Alves (Origem)',
+        regente1Componente: 'Polivalente (4º Ano B)',
+        regente2Nome: 'Prof. Carlos Almeida (Destino)',
+        regente2Componente: 'Ciências / Matemática',
+        origem: 'ANEXO III – PAEE Oficial (Transferência Demonstração)',
+      }),
       paeeSupports: [
         {
           id: 'demo_sup_beatriz_1',
@@ -2155,7 +3233,7 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
           responsibleRole: 'Professor(a) regente e AEE',
           outcomeStatus: 'observado',
           outcomeDescription: 'Favorece transição tranquila e participação autônoma nas propostas em grupo.',
-          originReference: 'Transferência escolar 2026',
+          originReference: 'ANEXO III – PAEE Transferência 2026 (Beatriz S.)',
         },
       ],
       conflicts: [],
@@ -2164,7 +3242,87 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
       missingRequestedFiles: [],
       consultedSources: [],
     },
-    hasOutputFile: false,
+    hasOutputFile: true,
+    outputFileExt: 'docx',
+    previousVersionId: null,
+    reviewedByName: 'Coord. Roberto Dias',
+    reviewedAt: '2026-05-11T10:00:00.000Z',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const docPeiBeatriz: PedagogicalDocument = {
+    id: 'demo_doc_pei_beatriz',
+    studentId: incomingBeatriz.id,
+    workspaceId: wsId,
+    docType: 'pei',
+    title: 'ANEXO IV – PEI 2º Bimestre · Ciências — Beatriz S.',
+    subject: 'Ciências',
+    gradeLevel: '4º Ano EF',
+    schoolYear: '2026',
+    bimester: '2º Bimestre',
+    authorName: 'Coord. Roberto Dias (Escola de Origem)',
+    informedDate: '2026-05-10',
+    versionNumber: 1,
+    status: 'revisada_pela_equipe',
+    sourceIds: [],
+    templateSourceId: null,
+    content: {
+      guidanceGreeting: 'Olá professor,',
+      generationMode: 'extracao_local',
+      templateFormatNote: 'Preenchido integralmente no modelo oficial ANEXO IV – PEI encaminhado na transferência.',
+      templateEditableUsed: true,
+      fields: makeOfficialPeiFields({
+        estudante: 'Beatriz Santana (Estudante Fictícia · BS-4B)',
+        professorRegente: 'Prof.ª Renata Alves',
+        componente: 'Ciências',
+        serie: '4º Ano EF · Turma B',
+        periodo: '2° Bimestre',
+        ensinoColaborativo: 'Prof.ª Renata Nogueira',
+        aee: 'Prof.ª Mariana Costa',
+        habilidades:
+          '(EF04CI04) Analisar e construir cadeias alimentares simples, reconhecendo a posição ocupada pelos seres vivos nessas cadeias e o papel do Sol como fonte primária de energia na produção de alimentos.',
+        conteudos:
+          'Partes das plantas e suas funções (raiz, caule, folha, flor e fruto); produtores, consumidores e decompositores em cadeias alimentares simples.',
+        estrategias:
+          'Apresentar roteiro escrito da aula na carteira antes do início; usar enunciados literais e objetivos; estruturar atividades em etapas claras com esquemas visuais limpos.',
+        recursosAcessibilidade:
+          'Agenda visual do dia, cartão de combinados da aula, esquemas ilustrativos organizados e ambiente silencioso para leitura.',
+        instrumentosAcompanhamento:
+          'Atividades estruturadas de associação e resposta curta, observação da participação em duplas e registros no ApoIA.Edu.',
+        materiaisComplementares:
+          'Guias ilustrados de botânica escolar, cartões de montagem de cadeias alimentares e vídeos educativos curtos sobre fotossíntese.',
+        localData: 'Município Exemplo/SP, 10 de maio de 2026.',
+        origem: 'ANEXO IV – PEI Oficial (Transferência Demonstração)',
+      }),
+      peiObjectives: [
+        {
+          id: 'demo_pei_beatriz_1',
+          subject: 'Ciências',
+          bimester: '2º Bimestre',
+          skillCode: 'EF04CI04',
+          skillDescription: 'Analisar e construir cadeias alimentares simples e reconhecer funções das partes das plantas.',
+          adaptedObjective: 'Relacionar raiz, caule, folha e flor às suas funções utilizando roteiro estruturado e enunciados literais.',
+          strategies: 'Roteiro previsível na carteira e comandos diretos sem ambiguidade.',
+          resources: 'Agenda visual do dia e esquemas organizados.',
+          participationModes: 'Registro escrito objetivo, associação visual e apresentação breve.',
+          monitoringInstruments: 'Atividades estruturadas e registros no ApoIA.Edu.',
+          successCriteria: 'Associar corretamente as partes da planta e os elos da cadeia alimentar com autonomia.',
+          barrier: 'Ambiguidades em enunciados e mudanças bruscas de rotina.',
+          supportOrStrategy: 'Agenda visual + enunciados literais (PAEE)',
+          outcomeType: 'observado',
+          outcomeText: 'Participação autônoma e segura em atividades estruturadas.',
+          originKind: 'informacao_documentada',
+          originReference: 'ANEXO IV – PEI + PAEE Transferência 2026 (Beatriz S.)',
+        },
+      ],
+      conflicts: [],
+      narrativeGaps: [],
+      pendingItems: [],
+      missingRequestedFiles: [],
+      consultedSources: [],
+    },
+    hasOutputFile: true,
     outputFileExt: 'docx',
     previousVersionId: null,
     reviewedByName: 'Coord. Roberto Dias',
@@ -2249,7 +3407,7 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     reviewNote: '',
     reviewedAt: null,
     createdAt: now,
-    documentsCount: 1,
+    documentsCount: 2,
     activitiesCount: 1,
     direction: 'recebida',
   };
@@ -2265,7 +3423,20 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
     studentLinks,
     students: [sofia, clara, lucas, miguel],
     sources,
-    documents: [docPaeeSofia, docPaeeClara, docPaeeLucas, docPeiLucas, docPaeeMiguel],
+    documents: [
+      docEstudoSofia,
+      docPaeeSofia,
+      docPeiSofia,
+      docEstudoClara,
+      docPaeeClara,
+      docPeiClara,
+      docEstudoLucas,
+      docPaeeLucas,
+      docPeiLucas,
+      docEstudoMiguel,
+      docPaeeMiguel,
+      docPeiMiguel,
+    ],
     activities: [
       actSofiaCienciasVertebrados,
       actSofiaCienciasSolar,
@@ -2286,7 +3457,7 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
       {
         transferId: incomingTransferBeatriz.id,
         student: incomingBeatriz,
-        documents: [docPaeeBeatriz],
+        documents: [docPaeeBeatriz, docPeiBeatriz],
         activities: [actBeatrizCiencias],
         applications: [],
       },
@@ -2350,8 +3521,12 @@ function isHttpsDemoRequest(req: Request): boolean {
 
 export function getOrCreateDemoSession(req: Request, res: Response): DemoSessionState {
   const headerSid = typeof req.headers['x-demo-session'] === 'string' ? req.headers['x-demo-session'].trim() : '';
+  const querySid = typeof req.query?.demoSession === 'string' ? req.query.demoSession.trim() : '';
   const cookieSid = typeof req.cookies?.[DEMO_COOKIE_NAME] === 'string' ? req.cookies[DEMO_COOKIE_NAME] : '';
-  let sid = (headerSid && demoStore.has(headerSid) ? headerSid : '') || (cookieSid && demoStore.has(cookieSid) ? cookieSid : '');
+  let sid =
+    (headerSid && demoStore.has(headerSid) ? headerSid : '') ||
+    (querySid && demoStore.has(querySid) ? querySid : '') ||
+    (cookieSid && demoStore.has(cookieSid) ? cookieSid : '');
 
   // Bound memory use in the temporary public demo; old sessions may restart.
   for (const [key, state] of demoStore) {

@@ -21,7 +21,13 @@ import {
   setSessionCookie,
   verifyPassword,
 } from './auth.ts';
-import { generateAdaptedActivityOrPlan, generateDocumentDraft } from './aiEngine.ts';
+import {
+  type ActivityRefineAction,
+  generateAdaptedActivityOrPlan,
+  generateDocumentDraft,
+  refineActivityContent,
+  regenerateSingleExerciseImage,
+} from './aiEngine.ts';
 import { db, GENERATED_DIR, newId, safeResolveStoragePath, UPLOADS_DIR } from './db.ts';
 import {
   canDemoAccessStudent,
@@ -32,10 +38,19 @@ import {
 } from './demo.ts';
 import { buildActivityDocx, extractSourceContent, fillDocxTemplate, fillXlsxTemplate } from './docEngine.ts';
 import {
+  IMAGE_BANK_SITES,
+  isFirecrawlConfigured,
+  searchEducationalImages,
+  searchEducationalReferences,
+  shouldUseRealImageBanks,
+} from './firecrawlService.ts';
+import {
+  buildOfficialDocxFromPedagogicalDocument,
   buildSampleCurriculumDocx,
   buildSampleEstudoDeCasoTemplateDocx,
   buildSampleFormsResponseDocx,
   buildSamplePaeeTemplateDocx,
+  buildSamplePeiTemplateDocx,
   buildSamplePeiTemplateXlsx,
 } from './sampleTemplates.ts';
 import type {
@@ -43,9 +58,11 @@ import type {
   ApplicationFeedback,
   DocType,
   DocumentContentPayload,
+  ImageStylePreference,
   LuminextUserRecord,
   PedagogicalActivity,
   PedagogicalDocument,
+  RecentWorkspaceItem,
   SourceRecord,
   Student,
   StudentTransferRecord,
@@ -433,10 +450,6 @@ export function registerApiRoutes(app: Express): void {
   });
 
   app.post('/api/auth/forgot-password', (req: Request, res: Response) => {
-    if (process.env.NODE_ENV === 'production') {
-      res.status(503).json({ error: 'Recuperação por e-mail ainda não configurada. Contate a administração.' });
-      return;
-    }
     const { email } = req.body || {};
     if (!email) {
       res.status(400).json({ error: 'Informe o e-mail cadastrado.' });
@@ -1776,6 +1789,87 @@ export function registerApiRoutes(app: Express): void {
     res.json({ students: rows.map(rowToStudent) });
   });
 
+  app.get('/api/workspaces/:workspaceId/recent', requireUser, (req: AuthedRequest, res: Response) => {
+    const membership = getWorkspaceMembership(req.params.workspaceId, req.user!.id);
+    if (!membership) {
+      res.status(403).json({ error: 'Sem acesso a este espaço.' });
+      return;
+    }
+    const isAdminOrInd = membership.workspaceType === 'individual' || membership.role === 'admin';
+    const actRows = isAdminOrInd
+      ? (db
+          .prepare(
+            `SELECT a.id, a.kind, a.title, a.subject, a.student_id, a.updated_at, a.version_number, s.display_name
+             FROM activities a
+             JOIN students s ON s.id = a.student_id
+             WHERE a.workspace_id = ?
+             ORDER BY a.updated_at DESC
+             LIMIT 6`
+          )
+          .all(req.params.workspaceId) as any[])
+      : (db
+          .prepare(
+            `SELECT a.id, a.kind, a.title, a.subject, a.student_id, a.updated_at, a.version_number, s.display_name
+             FROM activities a
+             JOIN students s ON s.id = a.student_id
+             JOIN student_teachers st ON st.student_id = s.id
+             WHERE a.workspace_id = ? AND st.user_id = ? AND st.status = 'active'
+             ORDER BY a.updated_at DESC
+             LIMIT 6`
+          )
+          .all(req.params.workspaceId, req.user!.id) as any[]);
+
+    const docRows = isAdminOrInd
+      ? (db
+          .prepare(
+            `SELECT d.id, d.doc_type, d.title, d.subject, d.student_id, d.updated_at, d.version_number, s.display_name
+             FROM documents d
+             JOIN students s ON s.id = d.student_id
+             WHERE d.workspace_id = ?
+             ORDER BY d.updated_at DESC
+             LIMIT 6`
+          )
+          .all(req.params.workspaceId) as any[])
+      : (db
+          .prepare(
+            `SELECT d.id, d.doc_type, d.title, d.subject, d.student_id, d.updated_at, d.version_number, s.display_name
+             FROM documents d
+             JOIN students s ON s.id = d.student_id
+             JOIN student_teachers st ON st.student_id = s.id
+             WHERE d.workspace_id = ? AND st.user_id = ? AND st.status = 'active'
+             ORDER BY d.updated_at DESC
+             LIMIT 6`
+          )
+          .all(req.params.workspaceId, req.user!.id) as any[]);
+
+    const items: RecentWorkspaceItem[] = [
+      ...actRows.map((r) => ({
+        id: r.id,
+        itemType: (r.kind === 'plano_de_aula' ? 'plano_de_aula' : 'atividade') as RecentWorkspaceItem['itemType'],
+        title: r.title,
+        subtitle: r.subject || 'Atividade',
+        studentId: r.student_id,
+        studentDisplayName: r.display_name,
+        updatedAt: r.updated_at,
+        versionNumber: r.version_number || 1,
+      })),
+      ...docRows.map((r) => ({
+        id: r.id,
+        itemType: r.doc_type as RecentWorkspaceItem['itemType'],
+        title: r.title,
+        subtitle: r.subject || 'Documento pedagógico',
+        studentId: r.student_id,
+        studentDisplayName: r.display_name,
+        updatedAt: r.updated_at,
+        versionNumber: r.version_number || 1,
+      })),
+    ]
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+      .slice(0, 8);
+
+    res.json({ items });
+  });
+
   app.post('/api/workspaces/:workspaceId/students', requireUser, (req: AuthedRequest, res: Response) => {
     const membership = getWorkspaceMembership(req.params.workspaceId, req.user!.id);
     if (!membership) {
@@ -2280,6 +2374,62 @@ export function registerApiRoutes(app: Express): void {
           })()
         : null;
 
+      const builtInTemplateKey = b.builtInTemplateKey ? String(b.builtInTemplateKey).trim() : '';
+      let builtInBuffer: Buffer | null = null;
+      let builtInExt: 'docx' | 'xlsx' | '' = '';
+      let effectiveTemplateSource = templateSource;
+
+      if (!effectiveTemplateSource && builtInTemplateKey) {
+        let tplTitle = '';
+        let mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        if (builtInTemplateKey === 'pei_anexo_iv.docx' || builtInTemplateKey === 'pei.docx') {
+          builtInBuffer = await buildSamplePeiTemplateDocx();
+          builtInExt = 'docx';
+          tplTitle = 'ANEXO IV – Modelo Oficial de PEI (ApoIA.Edu)';
+        } else if (builtInTemplateKey === 'paee_anexo_iii.docx' || builtInTemplateKey === 'paee.docx') {
+          builtInBuffer = await buildSamplePaeeTemplateDocx();
+          builtInExt = 'docx';
+          tplTitle = 'ANEXO III – Modelo Oficial de PAEE (ApoIA.Edu)';
+        } else if (builtInTemplateKey === 'estudo_de_caso.docx' || builtInTemplateKey === 'estudo_de_caso_anexo_ii.docx') {
+          builtInBuffer = await buildSampleEstudoDeCasoTemplateDocx();
+          builtInExt = 'docx';
+          tplTitle = 'ANEXO II – Estudo de Caso (Resolução SEDUC nº 129/2025)';
+        } else if (builtInTemplateKey === 'pei.xlsx') {
+          builtInBuffer = await buildSamplePeiTemplateXlsx();
+          builtInExt = 'xlsx';
+          mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+          tplTitle = 'PEI – Planilha Oficial (ApoIA.Edu)';
+        }
+        if (builtInBuffer && builtInExt) {
+          const extracted = await extractSourceContent(builtInBuffer, builtInExt, mimeType);
+          const nowIso = new Date().toISOString();
+          effectiveTemplateSource = {
+            id: `builtin_${builtInTemplateKey}`,
+            studentId: perm.student.id,
+            workspaceId: perm.student.workspace_id,
+            uploadedByUserId: req.user!.id,
+            sourceKind: 'modelo_em_branco',
+            docCategory: docType,
+            title: tplTitle,
+            subject,
+            schoolYear,
+            bimester,
+            authorName: 'Modelo oficial ApoIA.Edu',
+            informedDate: '',
+            versionNumber: 1,
+            status: 'ativo',
+            supersedesSourceId: null,
+            originalFilename: builtInTemplateKey,
+            mimeType,
+            fileExt: builtInExt,
+            extractedText: extracted.extractedText,
+            parsedStructure: extracted.parsedStructure,
+            isEditableTemplate: true,
+            createdAt: nowIso,
+          };
+        }
+      }
+
       let periodApplications: ApplicationFeedback[] = [];
       if (selectedApplicationIds.length > 0) {
         const apRows = db
@@ -2298,7 +2448,7 @@ export function registerApiRoutes(app: Express): void {
         docType,
         student: studentObj,
         sources,
-        templateSource,
+        templateSource: effectiveTemplateSource,
         subject,
         bimester,
         schoolYear,
@@ -2320,42 +2470,47 @@ export function registerApiRoutes(app: Express): void {
         versionNumber = (maxRow?.max_v || 0) + 1;
       }
 
-      // If editable template DOCX or XLSX was supplied, create a faithful copy and populate ONLY authorized targets!
+      // If editable template DOCX or XLSX was supplied (uploaded or built-in site model), populate it!
       let outputFileName = '';
       let outputFileExt = '';
-      if (templateSource && templateSource.isEditableTemplate) {
-        const origRow = db.prepare(`SELECT file_path FROM sources WHERE id = ?`).get(templateSource.id) as any;
-        if (origRow?.file_path) {
-          const tplPath = safeResolveStoragePath(UPLOADS_DIR, origRow.file_path);
-          if (fs.existsSync(tplPath)) {
-            const tplBuf = fs.readFileSync(tplPath);
-            if (templateSource.fileExt === 'docx') {
-              const filled = await fillDocxTemplate({
-                templateBuffer: tplBuf,
-                docType,
-                payload,
-                student: studentObj,
-                confirmIntegral,
-                confirmedDate,
-              });
-              outputFileExt = 'docx';
-              outputFileName = `${newId('out')}.docx`;
-              fs.writeFileSync(safeResolveStoragePath(GENERATED_DIR, outputFileName), filled.outputBuffer);
-              payload.comparisonReport = filled.comparisonReport;
-            } else if (templateSource.fileExt === 'xlsx' && docType === 'pei') {
-              const filled = await fillXlsxTemplate({
-                templateBuffer: tplBuf,
-                payload,
-                student: studentObj,
-                bimester,
-                subject,
-                schoolYear,
-              });
-              outputFileExt = 'xlsx';
-              outputFileName = `${newId('out')}.xlsx`;
-              fs.writeFileSync(safeResolveStoragePath(GENERATED_DIR, outputFileName), filled.outputBuffer);
-              payload.comparisonReport = filled.comparisonReport;
+      if (effectiveTemplateSource && effectiveTemplateSource.isEditableTemplate) {
+        let tplBuf: Buffer | null = builtInBuffer;
+        if (!tplBuf && templateSource) {
+          const origRow = db.prepare(`SELECT file_path FROM sources WHERE id = ?`).get(templateSource.id) as any;
+          if (origRow?.file_path) {
+            const tplPath = safeResolveStoragePath(UPLOADS_DIR, origRow.file_path);
+            if (fs.existsSync(tplPath)) {
+              tplBuf = fs.readFileSync(tplPath);
             }
+          }
+        }
+        if (tplBuf) {
+          if (effectiveTemplateSource.fileExt === 'docx') {
+            const filled = await fillDocxTemplate({
+              templateBuffer: tplBuf,
+              docType,
+              payload,
+              student: studentObj,
+              confirmIntegral,
+              confirmedDate,
+            });
+            outputFileExt = 'docx';
+            outputFileName = `${newId('out')}.docx`;
+            fs.writeFileSync(safeResolveStoragePath(GENERATED_DIR, outputFileName), filled.outputBuffer);
+            payload.comparisonReport = filled.comparisonReport;
+          } else if (effectiveTemplateSource.fileExt === 'xlsx' && docType === 'pei') {
+            const filled = await fillXlsxTemplate({
+              templateBuffer: tplBuf,
+              payload,
+              student: studentObj,
+              bimester,
+              subject,
+              schoolYear,
+            });
+            outputFileExt = 'xlsx';
+            outputFileName = `${newId('out')}.xlsx`;
+            fs.writeFileSync(safeResolveStoragePath(GENERATED_DIR, outputFileName), filled.outputBuffer);
+            payload.comparisonReport = filled.comparisonReport;
           }
         }
       }
@@ -2544,6 +2699,85 @@ export function registerApiRoutes(app: Express): void {
     res.json({ ok: true, status: action });
   });
 
+  // ==================== EXTERNAL EDUCATIONAL REFERENCES (FIRECRAWL) ====================
+  app.post('/api/references/search', requireUser, async (req: AuthedRequest, res: Response) => {
+    try {
+      const b = req.body || {};
+      const subject = String(b.subject || '').trim();
+      const theme = String(b.theme || '').trim();
+      if (!theme) {
+        res.status(400).json({ error: 'Informe o tema pedagógico para buscar referências educacionais.' });
+        return;
+      }
+      const result = await searchEducationalReferences({
+        subject,
+        theme,
+        userKey: `user:${req.user!.id}`,
+        isDemo: false,
+      });
+      res.status(result.rateLimited ? 429 : 200).json({
+        ok: result.ok,
+        references: result.references,
+        cached: result.cached,
+        queryUsed: result.queryUsed,
+        warning: result.warning || null,
+        rateLimited: Boolean(result.rateLimited),
+        unconfigured: Boolean(result.unconfigured),
+        configured: isFirecrawlConfigured(),
+      });
+    } catch {
+      res.status(200).json({
+        ok: false,
+        references: [],
+        cached: false,
+        queryUsed: '',
+        warning:
+          'Não foi possível consultar referências na internet agora. Você pode continuar a geração normalmente sem referências externas.',
+        configured: isFirecrawlConfigured(),
+      });
+    }
+  });
+
+  app.post('/api/references/images', requireUser, async (req: AuthedRequest, res: Response) => {
+    try {
+      const b = req.body || {};
+      const subject = String(b.subject || '').trim();
+      const theme = String(b.theme || '').trim();
+      if (!theme) {
+        res.status(400).json({ error: 'Informe o tema pedagógico para buscar imagens no Pexels e CK-12.' });
+        return;
+      }
+      const result = await searchEducationalImages({
+        subject,
+        theme,
+        userKey: `user:${req.user!.id}`,
+        isDemo: false,
+      });
+      res.status(result.rateLimited ? 429 : 200).json({
+        ok: result.ok,
+        images: result.images,
+        cached: result.cached,
+        queryUsed: result.queryUsed,
+        banks: IMAGE_BANK_SITES,
+        warning: result.warning || null,
+        rateLimited: Boolean(result.rateLimited),
+        unconfigured: Boolean(result.unconfigured),
+        configured: isFirecrawlConfigured(),
+      });
+    } catch {
+      res.status(200).json({
+        ok: false,
+        images: [],
+        cached: false,
+        queryUsed: '',
+        banks: IMAGE_BANK_SITES,
+        warning:
+          'Não foi possível buscar imagens no Pexels e CK-12 agora. Você pode continuar a geração normalmente.',
+        configured: isFirecrawlConfigured(),
+      });
+    }
+  });
+
   // ==================== ACTIVITIES & LESSON PLANS ====================
   app.post('/api/students/:studentId/activities/generate', requireUser, async (req: AuthedRequest, res: Response) => {
     try {
@@ -2599,7 +2833,85 @@ export function registerApiRoutes(app: Express): void {
         });
         return;
       }
+      const validImageStyles = new Set<ImageStylePreference>([
+        'automatico',
+        'fotografias_realistas',
+        'ilustracoes_realistas',
+        'ilustracoes_simplificadas',
+        'pictogramas_caa',
+        'sem_imagens',
+      ]);
+      const imageStyle: ImageStylePreference = validImageStyles.has(b.imageStyle)
+        ? b.imageStyle
+        : b.generateImages === false
+        ? 'sem_imagens'
+        : 'automatico';
+
       const useAi = Boolean(b.useAi !== false && perm.membership.aiExternalEnabled);
+      const searchWebReferences = b.searchWebReferences === true;
+      const autoSearchRealImages =
+        kind === 'atividade' && shouldUseRealImageBanks(imageStyle) && isFirecrawlConfigured();
+      let webReferences: Awaited<ReturnType<typeof searchEducationalReferences>>['references'] = [];
+      let webBankImages: Awaited<ReturnType<typeof searchEducationalImages>>['images'] = [];
+      let webReferencesCached = false;
+      const warningParts: string[] = [];
+
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      res.setHeader('Pragma', 'no-cache');
+
+      if (searchWebReferences) {
+        const refLookup = await searchEducationalReferences({
+          subject,
+          theme,
+          userKey: `user:${req.user!.id}`,
+          isDemo: false,
+          redactTokens: [studentObj.displayName, studentObj.codeOrInitials],
+          bypassCache: true,
+        });
+        if (refLookup.ok) {
+          webReferences = refLookup.references;
+          webReferencesCached = false;
+        } else {
+          warningParts.push(
+            refLookup.warning ||
+              'Não foi possível consultar referências na internet. A geração prosseguiu normalmente sem referências externas.'
+          );
+        }
+      }
+
+      if (autoSearchRealImages) {
+        const imgLookup = await searchEducationalImages({
+          subject,
+          theme,
+          userKey: `user:${req.user!.id}`,
+          isDemo: false,
+          redactTokens: [studentObj.displayName, studentObj.codeOrInitials],
+          bypassCache: true,
+        });
+        if (imgLookup.ok && imgLookup.images.length > 0) {
+          webBankImages = imgLookup.images;
+        }
+      }
+
+      const webReferenceWarning = warningParts.length > 0 ? warningParts.join(' ') : undefined;
+
+      const recentPrevRows = db
+        .prepare(
+          `SELECT title, theme, content_json FROM activities WHERE student_id = ? ORDER BY created_at DESC LIMIT 8`
+        )
+        .all(studentObj.id) as Array<{ title: string; theme: string; content_json: string }>;
+      const previousActivitySummaries = recentPrevRows.map((r) => {
+        try {
+          const parsedContent = JSON.parse(r.content_json || '{}');
+          const exTitles = Array.isArray(parsedContent.exercises)
+            ? parsedContent.exercises.map((e: any) => String(e?.title || '')).filter(Boolean).join('; ')
+            : '';
+          return `${r.title} (tema: ${r.theme})${exTitles ? ` — exercícios: ${exTitles}` : ''}`;
+        } catch {
+          return `${r.title} (tema: ${r.theme})`;
+        }
+      });
+
       const result = await generateAdaptedActivityOrPlan({
         kind,
         student: studentObj,
@@ -2616,7 +2928,14 @@ export function registerApiRoutes(app: Express): void {
         peiObjectiveText,
         paeeSupportUsed,
         useAi,
-        generateImages: b.generateImages !== false,
+        generateImages: imageStyle !== 'sem_imagens' && b.generateImages !== false,
+        imageStyle,
+        extraPedagogicalNotes: String(b.extraPedagogicalNotes || ''),
+        webReferences,
+        webBankImages,
+        webReferenceNotice: webReferenceWarning,
+        previousActivitySummaries,
+        generationNonce: crypto.randomUUID(),
         isDemo: false,
       });
 
@@ -2659,7 +2978,15 @@ export function registerApiRoutes(app: Express): void {
       );
 
       const row = db.prepare(`SELECT * FROM activities WHERE id = ?`).get(actId);
-      res.status(201).json({ activity: rowToActivity(row), aiUsed: result.aiUsed, imagesGenerated: result.imagesGenerated });
+      res.status(201).json({
+        activity: rowToActivity(row),
+        aiUsed: result.aiUsed,
+        imagesGenerated: result.imagesGenerated,
+        imageGenerationWarning: result.imageGenerationWarning,
+        webReferences,
+        webReferencesCached,
+        webReferenceWarning,
+      });
     } catch (err: any) {
       const status = Number(err?.statusCode || 500);
       res.status(status >= 400 && status < 600 ? status : 500).json({ error: err?.message || 'Erro ao gerar atividade.' });
@@ -2691,6 +3018,180 @@ export function registerApiRoutes(app: Express): void {
     );
     const updated = db.prepare(`SELECT * FROM activities WHERE id = ?`).get(act.id);
     res.json({ activity: rowToActivity(updated) });
+  });
+
+  app.post('/api/activities/:activityId/refine', requireUser, async (req: AuthedRequest, res: Response) => {
+    try {
+      const act = db.prepare(`SELECT * FROM activities WHERE id = ?`).get(req.params.activityId) as any;
+      if (!act) {
+        res.status(404).json({ error: 'Atividade não encontrada.' });
+        return;
+      }
+      const perm = checkStudentPermission(act.student_id, req.user!.id);
+      if (!perm.allowed || !perm.student || !perm.membership) {
+        res.status(403).json({ error: perm.reason || 'Acesso negado.' });
+        return;
+      }
+      const studentObj = rowToStudent(perm.student);
+      const actObj = rowToActivity(act);
+      const b = req.body || {};
+      const action = String(b.action || '');
+      const now = new Date().toISOString();
+
+      if (action === 'alterar_imagem') {
+        const exIdx = Number(b.exerciseIndex ?? 0);
+        const exercises = actObj.content.exercises || [];
+        const target = exercises[exIdx];
+        if (!target) {
+          res.status(400).json({ error: 'Exercício não encontrado para alteração de imagem.' });
+          return;
+        }
+        const style = (b.imageStyle || actObj.content.imageStylePreference || 'automatico') as ImageStylePreference;
+        let imageSummary = style === 'sem_imagens' ? 'Imagem removida deste exercício.' : 'Nova imagem gerada e aplicada ao exercício.';
+        if (style === 'sem_imagens') {
+          target.visualAidSpec = { type: 'nenhum', caption: '', sourceCitation: '' };
+        } else {
+          const customScene = String(b.customPrompt || '').trim();
+          const scene = String(
+            customScene ||
+              target.visualAidSpec?.imagePrompt ||
+              `${actObj.subject}: ${target.title} - ${target.instruction}`
+          ).trim();
+
+          let appliedFromBank = false;
+          if (shouldUseRealImageBanks(style) && isFirecrawlConfigured()) {
+            const imgLookup = await searchEducationalImages({
+              subject: actObj.subject,
+              theme: customScene || target.title || actObj.theme,
+              userKey: `user:${req.user!.id}`,
+              isDemo: false,
+              redactTokens: [studentObj.displayName, studentObj.codeOrInitials],
+            });
+            const picked = imgLookup.ok
+              ? imgLookup.images.find((cand) => cand.imageUrl !== target.visualAidSpec?.imageUrl) || null
+              : null;
+            if (picked) {
+              const dt = new Date(picked.consultedAt).toLocaleDateString('pt-BR');
+              target.visualAidSpec = {
+                ...(target.visualAidSpec || { type: 'cartao_associacao', caption: target.title, sourceCitation: '' }),
+                type:
+                  target.visualAidSpec?.type && target.visualAidSpec.type !== 'nenhum'
+                    ? target.visualAidSpec.type
+                    : 'cartao_associacao',
+                imageUrl: picked.imageUrl,
+                imagePrompt: scene,
+                sourceCitation: `Banco de imagens ${picked.sourceName} (consultado em ${dt})`,
+                sourcePageUrl: picked.pageUrl,
+                altText: String(b.altText || picked.altText || target.title),
+                imageStyleUsed: style,
+                imageGenerationNotice: undefined,
+              };
+              const existingRefs = actObj.content.webReferences || [];
+              if (!existingRefs.some((r) => r.url === picked.pageUrl)) {
+                let bankDomain = 'pexels.com';
+                try {
+                  bankDomain = new URL(picked.pageUrl).hostname.replace(/^www\./i, '');
+                } catch {
+                  bankDomain = 'pexels.com';
+                }
+                actObj.content.webReferences = [
+                  ...existingRefs,
+                  {
+                    title: `${picked.title} (Imagem · ${picked.sourceName})`,
+                    url: picked.pageUrl,
+                    consultedAt: picked.consultedAt,
+                    snippet: picked.altText,
+                    domain: bankDomain,
+                    sourceCategory:
+                      picked.sourceName === 'CK-12' || picked.sourceName === 'Wikimedia Commons'
+                        ? 'instituicao_educacional'
+                        : 'referencia_educacional',
+                  },
+                ];
+              }
+              appliedFromBank = true;
+              imageSummary = `Nova imagem real (${picked.sourceName}) aplicada ao exercício.`;
+            }
+          }
+
+          if (!appliedFromBank) {
+            if (!perm.membership.aiExternalEnabled) {
+              res.status(403).json({
+                error: 'Ative a geração com IA neste espaço para gerar novas imagens personalizadas.',
+              });
+              return;
+            }
+            const generated = await regenerateSingleExerciseImage({
+              student: studentObj,
+              subject: actObj.subject,
+              literacyStage: actObj.literacyStage,
+              sceneDescription: scene,
+              imageStyle: style,
+              altTextFallback: customScene || target.visualAidSpec?.altText || target.visualAidSpec?.caption || target.title,
+            });
+            target.visualAidSpec = {
+              ...(target.visualAidSpec || { type: 'cartao_associacao', caption: target.title, sourceCitation: '' }),
+              type: target.visualAidSpec?.type && target.visualAidSpec.type !== 'nenhum' ? target.visualAidSpec.type : 'cartao_associacao',
+              imageUrl: generated.imageUrl,
+              imagePrompt: scene,
+              sourceCitation: generated.sourceCitation,
+              sourcePageUrl: undefined,
+              altText: String(b.altText || generated.altText),
+              imageStyleUsed: generated.imageStyleUsed,
+              imageGenerationNotice: undefined,
+            };
+          }
+        }
+        const nextVersion = (act.version_number || 1) + 1;
+        db.prepare(`UPDATE activities SET content_json = ?, version_number = ?, updated_at = ? WHERE id = ?`).run(
+          JSON.stringify(actObj.content),
+          nextVersion,
+          now,
+          act.id
+        );
+        const updated = db.prepare(`SELECT * FROM activities WHERE id = ?`).get(act.id);
+        res.json({
+          activity: rowToActivity(updated),
+          summary: imageSummary,
+        });
+        return;
+      }
+
+      const validActions = new Set<ActivityRefineAction>([
+        'simplificar_instrucoes',
+        'reduzir_dificuldade',
+        'aumentar_dificuldade',
+        'reduzir_elementos_visuais',
+      ]);
+      if (!validActions.has(action as ActivityRefineAction)) {
+        res.status(400).json({ error: 'Ação de ajuste não reconhecida.' });
+        return;
+      }
+
+      const refined = await refineActivityContent({
+        action: action as ActivityRefineAction,
+        student: studentObj,
+        title: actObj.title,
+        subject: actObj.subject,
+        literacyStage: actObj.literacyStage,
+        content: actObj.content,
+        useAi: Boolean(b.useAi !== false && perm.membership.aiExternalEnabled),
+      });
+
+      const nextVersion = (act.version_number || 1) + 1;
+      db.prepare(`UPDATE activities SET title = ?, content_json = ?, version_number = ?, updated_at = ? WHERE id = ?`).run(
+        refined.title,
+        JSON.stringify(refined.content),
+        nextVersion,
+        now,
+        act.id
+      );
+      const updated = db.prepare(`SELECT * FROM activities WHERE id = ?`).get(act.id);
+      res.json({ activity: rowToActivity(updated), summary: refined.summary, aiUsed: refined.aiUsed });
+    } catch (err: any) {
+      const status = Number(err?.statusCode || 500);
+      res.status(status >= 400 && status < 600 ? status : 500).json({ error: err?.message || 'Erro ao ajustar atividade.' });
+    }
   });
 
   app.get('/api/activities/:activityId/docx', requireUser, async (req: AuthedRequest, res: Response) => {
@@ -3220,6 +3721,86 @@ export function registerApiRoutes(app: Express): void {
     res.json({ ok: true, transfer });
   });
 
+  app.post('/api/demo/references/search', async (req: Request, res: Response) => {
+    try {
+      const state = getOrCreateDemoSession(req, res);
+      const b = req.body || {};
+      const subject = String(b.subject || '').trim();
+      const theme = String(b.theme || '').trim();
+      if (!theme) {
+        res.status(400).json({ error: 'Informe o tema pedagógico para buscar referências educacionais.' });
+        return;
+      }
+      const result = await searchEducationalReferences({
+        subject,
+        theme,
+        userKey: `demo:${state.sessionId}`,
+        isDemo: true,
+      });
+      res.status(result.rateLimited ? 429 : 200).json({
+        ok: result.ok,
+        references: result.references,
+        cached: result.cached,
+        queryUsed: result.queryUsed,
+        warning: result.warning || null,
+        rateLimited: Boolean(result.rateLimited),
+        unconfigured: Boolean(result.unconfigured),
+        configured: isFirecrawlConfigured(),
+      });
+    } catch {
+      res.status(200).json({
+        ok: false,
+        references: [],
+        cached: false,
+        queryUsed: '',
+        warning:
+          'Não foi possível consultar referências na internet agora. Você pode continuar a geração normalmente sem referências externas.',
+        configured: isFirecrawlConfigured(),
+      });
+    }
+  });
+
+  app.post('/api/demo/references/images', async (req: Request, res: Response) => {
+    try {
+      const state = getOrCreateDemoSession(req, res);
+      const b = req.body || {};
+      const subject = String(b.subject || '').trim();
+      const theme = String(b.theme || '').trim();
+      if (!theme) {
+        res.status(400).json({ error: 'Informe o tema pedagógico para buscar imagens no Pexels e CK-12.' });
+        return;
+      }
+      const result = await searchEducationalImages({
+        subject,
+        theme,
+        userKey: `demo:${state.sessionId}`,
+        isDemo: true,
+      });
+      res.status(result.rateLimited ? 429 : 200).json({
+        ok: result.ok,
+        images: result.images,
+        cached: result.cached,
+        queryUsed: result.queryUsed,
+        banks: IMAGE_BANK_SITES,
+        warning: result.warning || null,
+        rateLimited: Boolean(result.rateLimited),
+        unconfigured: Boolean(result.unconfigured),
+        configured: isFirecrawlConfigured(),
+      });
+    } catch {
+      res.status(200).json({
+        ok: false,
+        images: [],
+        cached: false,
+        queryUsed: '',
+        banks: IMAGE_BANK_SITES,
+        warning:
+          'Não foi possível buscar imagens no Pexels e CK-12 agora. Você pode continuar a geração normalmente.',
+        configured: isFirecrawlConfigured(),
+      });
+    }
+  });
+
   app.post('/api/demo/activities/generate', async (req: Request, res: Response) => {
     try {
       const state = getOrCreateDemoSession(req, res);
@@ -3237,13 +3818,87 @@ export function registerApiRoutes(app: Express): void {
           : /inicial|não alfabetiz|nao alfabetiz/i.test(student.learningLevel)
           ? 'alfabetizacao_inicial'
           : 'alfabetizado';
+      const validImageStyles = new Set<ImageStylePreference>([
+        'automatico',
+        'fotografias_realistas',
+        'ilustracoes_realistas',
+        'ilustracoes_simplificadas',
+        'pictogramas_caa',
+        'sem_imagens',
+      ]);
+      const imageStyle: ImageStylePreference = validImageStyles.has(b.imageStyle)
+        ? b.imageStyle
+        : b.generateImages === false
+        ? 'sem_imagens'
+        : 'automatico';
+
       const useAi = Boolean(b.useAi === true && state.aiExternalEnabled);
+      const kind = b.kind === 'plano_de_aula' ? 'plano_de_aula' : 'atividade';
+      const subject = String(b.subject || 'Matemática');
+      const theme = String(b.theme || 'Situações-problema em etapas curtas');
+      const searchWebReferences = b.searchWebReferences === true;
+      const autoSearchRealImages =
+        kind === 'atividade' && shouldUseRealImageBanks(imageStyle) && isFirecrawlConfigured();
+      let webReferences: Awaited<ReturnType<typeof searchEducationalReferences>>['references'] = [];
+      let webBankImages: Awaited<ReturnType<typeof searchEducationalImages>>['images'] = [];
+      let webReferencesCached = false;
+      const warningParts: string[] = [];
+
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      res.setHeader('Pragma', 'no-cache');
+
+      if (searchWebReferences) {
+        const refLookup = await searchEducationalReferences({
+          subject,
+          theme,
+          userKey: `demo:${state.sessionId}`,
+          isDemo: true,
+          redactTokens: [student.displayName, student.codeOrInitials],
+          bypassCache: true,
+        });
+        if (refLookup.ok) {
+          webReferences = refLookup.references;
+          webReferencesCached = false;
+        } else {
+          warningParts.push(
+            refLookup.warning ||
+              'Não foi possível consultar referências na internet. A geração prosseguiu normalmente sem referências externas.'
+          );
+        }
+      }
+
+      if (autoSearchRealImages) {
+        const imgLookup = await searchEducationalImages({
+          subject,
+          theme,
+          userKey: `demo:${state.sessionId}`,
+          isDemo: true,
+          redactTokens: [student.displayName, student.codeOrInitials],
+          bypassCache: true,
+        });
+        if (imgLookup.ok && imgLookup.images.length > 0) {
+          webBankImages = imgLookup.images;
+        }
+      }
+
+      const webReferenceWarning = warningParts.length > 0 ? warningParts.join(' ') : undefined;
+
+      const previousActivitySummaries = state.activities
+        .filter((a) => a.studentId === student.id)
+        .slice(0, 8)
+        .map((a) => {
+          const exTitles = Array.isArray(a.content?.exercises)
+            ? a.content.exercises.map((e) => String(e?.title || '')).filter(Boolean).join('; ')
+            : '';
+          return `${a.title} (tema: ${a.theme})${exTitles ? ` — exercícios: ${exTitles}` : ''}`;
+        });
+
       const result = await generateAdaptedActivityOrPlan({
-        kind: b.kind === 'plano_de_aula' ? 'plano_de_aula' : 'atividade',
+        kind,
         student,
         teacherName: activeUser.name,
-        subject: String(b.subject || 'Matemática'),
-        theme: String(b.theme || 'Situações-problema em etapas curtas'),
+        subject,
+        theme,
         bimester: String(b.bimester || '1º Bimestre'),
         schoolYear: '2026',
         durationMinutes: Number(b.durationMinutes || 40),
@@ -3254,7 +3909,14 @@ export function registerApiRoutes(app: Express): void {
         peiObjectiveText: String(b.peiObjectiveText || ''),
         paeeSupportUsed: String(b.paeeSupportUsed || 'Roteiro visual em etapas curtas'),
         useAi,
-        generateImages: b.generateImages !== false,
+        generateImages: imageStyle !== 'sem_imagens' && b.generateImages !== false,
+        imageStyle,
+        extraPedagogicalNotes: String(b.extraPedagogicalNotes || ''),
+        webReferences,
+        webBankImages,
+        webReferenceNotice: webReferenceWarning,
+        previousActivitySummaries,
+        generationNonce: crypto.randomUUID(),
         isDemo: true,
       });
 
@@ -3274,8 +3936,8 @@ export function registerApiRoutes(app: Express): void {
           : inferredLiteracy === 'alfabetizacao_inicial'
           ? `${result.title} (EXEMPLO)`.toUpperCase()
           : `${result.title} (Exemplo Sessão)`,
-        subject: String(b.subject || 'Matemática'),
-        theme: String(b.theme || 'Situações-problema em etapas curtas'),
+        subject,
+        theme,
         bimester: String(b.bimester || '1º Bimestre'),
         schoolYear: '2026',
         durationMinutes: Math.min(Number(b.durationMinutes || 40), 50),
@@ -3293,10 +3955,193 @@ export function registerApiRoutes(app: Express): void {
         updatedAt: now,
       };
       state.activities.unshift(newAct);
-      res.status(201).json({ activity: newAct, aiUsed: result.aiUsed, imagesGenerated: result.imagesGenerated });
+      res.status(201).json({
+        activity: newAct,
+        aiUsed: result.aiUsed,
+        imagesGenerated: result.imagesGenerated,
+        imageGenerationWarning: result.imageGenerationWarning,
+        webReferences,
+        webReferencesCached,
+        webReferenceWarning,
+      });
     } catch (err: any) {
       const status = Number(err?.statusCode || 500);
       res.status(status >= 400 && status < 600 ? status : 500).json({ error: err?.message || 'Erro na atividade de demonstração.' });
+    }
+  });
+
+  app.put('/api/demo/activities/:activityId', (req: Request, res: Response) => {
+    const state = getOrCreateDemoSession(req, res);
+    const act = state.activities.find((a) => a.id === req.params.activityId);
+    if (!act || !canDemoAccessStudent(state, act.studentId)) {
+      res.status(404).json({ error: 'Atividade de demonstração não encontrada.' });
+      return;
+    }
+    const b = req.body || {};
+    act.title = String(b.title || act.title);
+    if (b.content) {
+      act.content = b.content;
+    }
+    act.versionNumber = (act.versionNumber || 1) + 1;
+    act.updatedAt = new Date().toISOString();
+    res.json({ activity: act });
+  });
+
+  app.post('/api/demo/activities/:activityId/refine', async (req: Request, res: Response) => {
+    try {
+      const state = getOrCreateDemoSession(req, res);
+      const act = state.activities.find((a) => a.id === req.params.activityId);
+      if (!act || !canDemoAccessStudent(state, act.studentId)) {
+        res.status(404).json({ error: 'Atividade de demonstração não encontrada.' });
+        return;
+      }
+      const student = state.students.find((s) => s.id === act.studentId);
+      if (!student) {
+        res.status(404).json({ error: 'Estudante não encontrado.' });
+        return;
+      }
+      const b = req.body || {};
+      const action = String(b.action || '');
+
+      if (action === 'alterar_imagem') {
+        const exIdx = Number(b.exerciseIndex ?? 0);
+        const exercises = act.content.exercises || [];
+        const target = exercises[exIdx];
+        if (!target) {
+          res.status(400).json({ error: 'Exercício não encontrado.' });
+          return;
+        }
+        const style = (b.imageStyle || act.content.imageStylePreference || 'automatico') as ImageStylePreference;
+        let imageSummary = style === 'sem_imagens' ? 'Imagem removida deste exercício.' : 'Nova imagem gerada e aplicada ao exercício.';
+        if (style === 'sem_imagens') {
+          target.visualAidSpec = { type: 'nenhum', caption: '', sourceCitation: '' };
+        } else {
+          const customScene = String(b.customPrompt || '').trim();
+          const scene = String(
+            customScene ||
+              target.visualAidSpec?.imagePrompt ||
+              `${act.subject}: ${target.title} - ${target.instruction}`
+          ).trim();
+
+          let appliedFromBank = false;
+          if (shouldUseRealImageBanks(style) && isFirecrawlConfigured()) {
+            const imgLookup = await searchEducationalImages({
+              subject: act.subject,
+              theme: customScene || target.title || act.theme,
+              userKey: `demo:${state.sessionId}`,
+              isDemo: true,
+              redactTokens: [student.displayName, student.codeOrInitials],
+            });
+            const picked = imgLookup.ok
+              ? imgLookup.images.find((cand) => cand.imageUrl !== target.visualAidSpec?.imageUrl) || null
+              : null;
+            if (picked) {
+              const dt = new Date(picked.consultedAt).toLocaleDateString('pt-BR');
+              target.visualAidSpec = {
+                ...(target.visualAidSpec || { type: 'cartao_associacao', caption: target.title, sourceCitation: '' }),
+                type:
+                  target.visualAidSpec?.type && target.visualAidSpec.type !== 'nenhum'
+                    ? target.visualAidSpec.type
+                    : 'cartao_associacao',
+                imageUrl: picked.imageUrl,
+                imagePrompt: scene,
+                sourceCitation: `Banco de imagens ${picked.sourceName} (consultado em ${dt})`,
+                sourcePageUrl: picked.pageUrl,
+                altText: String(b.altText || picked.altText || target.title),
+                imageStyleUsed: style,
+                imageGenerationNotice: undefined,
+              };
+              const existingRefs = act.content.webReferences || [];
+              if (!existingRefs.some((r) => r.url === picked.pageUrl)) {
+                let bankDomain = 'pexels.com';
+                try {
+                  bankDomain = new URL(picked.pageUrl).hostname.replace(/^www\./i, '');
+                } catch {
+                  bankDomain = 'pexels.com';
+                }
+                act.content.webReferences = [
+                  ...existingRefs,
+                  {
+                    title: `${picked.title} (Imagem · ${picked.sourceName})`,
+                    url: picked.pageUrl,
+                    consultedAt: picked.consultedAt,
+                    snippet: picked.altText,
+                    domain: bankDomain,
+                    sourceCategory:
+                      picked.sourceName === 'CK-12' || picked.sourceName === 'Wikimedia Commons'
+                        ? 'instituicao_educacional'
+                        : 'referencia_educacional',
+                  },
+                ];
+              }
+              appliedFromBank = true;
+              imageSummary = `Nova imagem real (${picked.sourceName}) aplicada ao exercício.`;
+            }
+          }
+
+          if (!appliedFromBank) {
+            if (!state.aiExternalEnabled) {
+              res.status(403).json({ error: 'Ative o uso de IA neste espaço para gerar novas imagens.' });
+              return;
+            }
+            const generated = await regenerateSingleExerciseImage({
+              student,
+              subject: act.subject,
+              literacyStage: act.literacyStage,
+              sceneDescription: scene,
+              imageStyle: style,
+              altTextFallback: customScene || target.visualAidSpec?.altText || target.visualAidSpec?.caption || target.title,
+            });
+            target.visualAidSpec = {
+              ...(target.visualAidSpec || { type: 'cartao_associacao', caption: target.title, sourceCitation: '' }),
+              type: target.visualAidSpec?.type && target.visualAidSpec.type !== 'nenhum' ? target.visualAidSpec.type : 'cartao_associacao',
+              imageUrl: generated.imageUrl,
+              imagePrompt: scene,
+              sourceCitation: generated.sourceCitation,
+              sourcePageUrl: undefined,
+              altText: String(b.altText || generated.altText),
+              imageStyleUsed: generated.imageStyleUsed,
+              imageGenerationNotice: undefined,
+            };
+          }
+        }
+        act.versionNumber = (act.versionNumber || 1) + 1;
+        act.updatedAt = new Date().toISOString();
+        res.json({
+          activity: act,
+          summary: imageSummary,
+        });
+        return;
+      }
+
+      const validActions = new Set<ActivityRefineAction>([
+        'simplificar_instrucoes',
+        'reduzir_dificuldade',
+        'aumentar_dificuldade',
+        'reduzir_elementos_visuais',
+      ]);
+      if (!validActions.has(action as ActivityRefineAction)) {
+        res.status(400).json({ error: 'Ação de ajuste não reconhecida.' });
+        return;
+      }
+
+      const refined = await refineActivityContent({
+        action: action as ActivityRefineAction,
+        student,
+        title: act.title,
+        subject: act.subject,
+        literacyStage: act.literacyStage,
+        content: act.content,
+        useAi: Boolean(b.useAi !== false && state.aiExternalEnabled),
+      });
+      act.title = refined.title;
+      act.content = refined.content;
+      act.versionNumber = (act.versionNumber || 1) + 1;
+      act.updatedAt = new Date().toISOString();
+      res.json({ activity: act, summary: refined.summary, aiUsed: refined.aiUsed });
+    } catch (err: any) {
+      const status = Number(err?.statusCode || 500);
+      res.status(status >= 400 && status < 600 ? status : 500).json({ error: err?.message || 'Erro ao ajustar atividade.' });
     }
   });
 
@@ -3558,42 +4403,112 @@ export function registerApiRoutes(app: Express): void {
       const templateSource = b.templateSourceId
         ? state.sources.find((s) => s.id === b.templateSourceId) || null
         : null;
+      const builtInTemplateKey = b.builtInTemplateKey ? String(b.builtInTemplateKey).trim() : '';
+      let effectiveTemplateSource = templateSource;
+      let outputExt: 'docx' | 'xlsx' = 'docx';
+
+      if (!effectiveTemplateSource && builtInTemplateKey) {
+        let builtInBuf: Buffer | null = null;
+        let tplTitle = '';
+        let mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        if (builtInTemplateKey === 'pei_anexo_iv.docx' || builtInTemplateKey === 'pei.docx') {
+          builtInBuf = await buildSamplePeiTemplateDocx();
+          outputExt = 'docx';
+          tplTitle = 'ANEXO IV – Modelo Oficial de PEI (ApoIA.Edu)';
+        } else if (builtInTemplateKey === 'paee_anexo_iii.docx' || builtInTemplateKey === 'paee.docx') {
+          builtInBuf = await buildSamplePaeeTemplateDocx();
+          outputExt = 'docx';
+          tplTitle = 'ANEXO III – Modelo Oficial de PAEE (ApoIA.Edu)';
+        } else if (builtInTemplateKey === 'estudo_de_caso.docx' || builtInTemplateKey === 'estudo_de_caso_anexo_ii.docx') {
+          builtInBuf = await buildSampleEstudoDeCasoTemplateDocx();
+          outputExt = 'docx';
+          tplTitle = 'ANEXO II – Estudo de Caso (Resolução SEDUC nº 129/2025)';
+        } else if (builtInTemplateKey === 'pei.xlsx') {
+          builtInBuf = await buildSamplePeiTemplateXlsx();
+          outputExt = 'xlsx';
+          mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+          tplTitle = 'PEI – Planilha Oficial (ApoIA.Edu)';
+        }
+        if (builtInBuf) {
+          const extracted = await extractSourceContent(builtInBuf, outputExt, mimeType);
+          effectiveTemplateSource = {
+            id: `demo_builtin_${builtInTemplateKey}`,
+            studentId: student.id,
+            workspaceId: student.workspaceId,
+            uploadedByUserId: activeUser.id,
+            sourceKind: 'modelo_em_branco',
+            docCategory: docType,
+            title: tplTitle,
+            subject: String(b.subject || ''),
+            schoolYear: String(b.schoolYear || '2026'),
+            bimester: String(b.bimester || ''),
+            authorName: 'Modelo oficial ApoIA.Edu',
+            informedDate: '',
+            versionNumber: 1,
+            status: 'ativo',
+            supersedesSourceId: null,
+            originalFilename: builtInTemplateKey,
+            mimeType,
+            fileExt: outputExt,
+            extractedText: extracted.extractedText,
+            parsedStructure: extracted.parsedStructure,
+            isEditableTemplate: true,
+            createdAt: new Date().toISOString(),
+          };
+        }
+      } else if (effectiveTemplateSource?.fileExt === 'xlsx') {
+        outputExt = 'xlsx';
+      }
+
+      const selectedAppIds: string[] | null = Array.isArray(b.applicationIds) ? b.applicationIds : null;
+      const periodApplications =
+        selectedAppIds !== null
+          ? state.applications.filter((a) => a.studentId === student.id && selectedAppIds.includes(a.id))
+          : state.applications.filter((a) => a.studentId === student.id);
 
       const payload = await generateDocumentDraft({
         docType,
         student,
         sources,
-        templateSource,
+        templateSource: effectiveTemplateSource,
         subject: String(b.subject || ''),
         bimester: String(b.bimester || ''),
         schoolYear: String(b.schoolYear || '2026'),
         revisionInstruction: b.revisionInstruction ? String(b.revisionInstruction) : undefined,
-        periodApplications: state.applications.filter((a) => a.studentId === student.id),
+        periodApplications,
         useAi: false,
         isDemo: true,
         confirmedCurriculum: String(b.confirmedCurriculum || ''),
       });
 
       const now = new Date().toISOString();
+      const docLabel =
+        docType === 'estudo_de_caso'
+          ? 'ANEXO II – Estudo de Caso'
+          : docType === 'paee'
+          ? 'ANEXO III – PAEE'
+          : 'ANEXO IV – PEI';
+      const subjectSuffix = b.subject ? ` · ${String(b.subject)}` : '';
+      const bimesterSuffix = b.bimester ? ` (${String(b.bimester)})` : '';
       const newDoc: PedagogicalDocument = {
         id: newId('demo_doc'),
         studentId: student.id,
         workspaceId: student.workspaceId,
         docType,
-        title: `${docType === 'estudo_de_caso' ? 'Estudo de Caso' : docType === 'paee' ? 'PAEE' : 'PEI'} (Minuta Exemplo)`,
+        title: `${docLabel}${subjectSuffix}${bimesterSuffix} — ${student.displayName.split('·')[0].trim()}`,
         subject: String(b.subject || ''),
         gradeLevel: student.gradeLevel,
         schoolYear: String(b.schoolYear || '2026'),
         bimester: String(b.bimester || ''),
         authorName: activeUser.name,
-        informedDate: '',
+        informedDate: new Date().toISOString().slice(0, 10),
         versionNumber: state.documents.filter((d) => d.studentId === student.id && d.docType === docType).length + 1,
         status: 'minuta',
         sourceIds: sources.map((s) => s.id),
-        templateSourceId: templateSource?.id || null,
+        templateSourceId: effectiveTemplateSource?.id || null,
         content: payload,
-        hasOutputFile: false,
-        outputFileExt: 'docx',
+        hasOutputFile: true,
+        outputFileExt: outputExt,
         previousVersionId: b.previousVersionId || null,
         reviewedByName: '',
         reviewedAt: null,
@@ -3607,6 +4522,66 @@ export function registerApiRoutes(app: Express): void {
     }
   });
 
+  app.get('/api/demo/documents/:docId/download', async (req: Request, res: Response) => {
+    try {
+      const state = getOrCreateDemoSession(req, res);
+      const doc = state.documents.find((d) => d.id === req.params.docId);
+      if (!doc) {
+        res.status(404).json({ error: 'Documento de demonstração não encontrado.' });
+        return;
+      }
+      if (!canDemoAccessStudent(state, doc.studentId)) {
+        res.status(403).json({ error: 'Acesso negado ao documento deste estudante.' });
+        return;
+      }
+      const student = state.students.find((s) => s.id === doc.studentId);
+      if (!student) {
+        res.status(404).json({ error: 'Estudante não encontrado na sessão de demonstração.' });
+        return;
+      }
+      if (doc.outputFileExt === 'xlsx' && doc.docType === 'pei') {
+        const tplBuf = await buildSamplePeiTemplateXlsx();
+        const filled = await fillXlsxTemplate({
+          templateBuffer: tplBuf,
+          payload: doc.content,
+          student,
+          bimester: doc.bimester || '1º Bimestre',
+          subject: doc.subject || 'Geral',
+          schoolYear: doc.schoolYear || '2026',
+        });
+        const safeName = `${doc.title.replace(/[^a-zA-Z0-9À-ÿ _-]/g, '').replace(/\s+/g, '_')}_v${doc.versionNumber}.xlsx`;
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(filled.outputBuffer);
+        return;
+      }
+      const hasOfficialEstudoFields =
+        doc.docType === 'estudo_de_caso' &&
+        (doc.content?.fields || []).some((f) => f.fieldKey.startsWith('ec_'));
+      const buf =
+        doc.docType === 'estudo_de_caso' && !hasOfficialEstudoFields
+          ? (
+              await fillDocxTemplate({
+                templateBuffer: await buildSampleEstudoDeCasoTemplateDocx(),
+                docType: 'estudo_de_caso',
+                payload: doc.content,
+                student,
+                confirmIntegral: false,
+                confirmedDate: doc.informedDate || '',
+              })
+            ).outputBuffer
+          : await buildOfficialDocxFromPedagogicalDocument(doc, student);
+      const safeName = `${doc.title.replace(/[^a-zA-Z0-9À-ÿ _-]/g, '').replace(/\s+/g, '_')}_v${doc.versionNumber}.docx`;
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(buf);
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erro ao gerar arquivo do documento de demonstração.' });
+    }
+  });
+
   app.post('/api/demo/end', (req: Request, res: Response) => {
     endDemoSession(req, res);
     res.json({ ok: true, message: 'Sessão de demonstração encerrada e alterações descartadas.' });
@@ -3616,24 +4591,64 @@ export function registerApiRoutes(app: Express): void {
   app.get('/api/templates/sample/:name', async (req: Request, res: Response) => {
     try {
       const name = req.params.name;
-      if (name === 'estudo_de_caso.docx') {
+      if (name === 'pei_anexo_iv.docx' || name === 'pei.docx') {
+        const buf = await buildSamplePeiTemplateDocx();
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        res.setHeader('Content-Disposition', 'attachment; filename="ANEXO_IV_MODELO_PEI.docx"');
+        res.send(buf);
+        return;
+      }
+      if (name === 'pei_anexo_iv.pdf') {
+        const pdfPath = path.join(process.cwd(), 'public', 'assets', 'aistudio', 'MODELO_DE_DOCUMENTO_PEI_73fe446d.pdf');
+        if (!fs.existsSync(pdfPath)) {
+          res.status(404).json({ error: 'Arquivo PDF do modelo PEI não encontrado.' });
+          return;
+        }
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', 'attachment; filename="ANEXO_IV_MODELO_PEI.pdf"');
+        res.sendFile(pdfPath);
+        return;
+      }
+      if (name === 'paee_anexo_iii.docx' || name === 'paee.docx') {
+        const buf = await buildSamplePaeeTemplateDocx();
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        res.setHeader('Content-Disposition', 'attachment; filename="ANEXO_III_MODELO_PAEE.docx"');
+        res.send(buf);
+        return;
+      }
+      if (name === 'paee_anexo_iii.pdf') {
+        const pdfPath = path.join(process.cwd(), 'public', 'assets', 'aistudio', 'PAEE_5eb6d2fd.pdf');
+        if (!fs.existsSync(pdfPath)) {
+          res.status(404).json({ error: 'Arquivo PDF do modelo PAEE não encontrado.' });
+          return;
+        }
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', 'attachment; filename="ANEXO_III_MODELO_PAEE.pdf"');
+        res.sendFile(pdfPath);
+        return;
+      }
+      if (name === 'estudo_de_caso.docx' || name === 'estudo_de_caso_anexo_ii.docx') {
         const buf = await buildSampleEstudoDeCasoTemplateDocx();
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-        res.setHeader('Content-Disposition', 'attachment; filename="ANEXO_II_ESTUDO_DE_CASO_MODELO.docx"');
+        res.setHeader('Content-Disposition', 'attachment; filename="ANEXO_II_ESTUDO_DE_CASO_SEDUC_129_2025.docx"');
         res.send(buf);
+        return;
+      }
+      if (name === 'estudo_de_caso.pdf' || name === 'estudo_de_caso_anexo_ii.pdf') {
+        const pdfPath = path.join(process.cwd(), 'public', 'assets', 'aistudio', 'modelo-de-estudo-de-caso-2026_5e39c911.pdf');
+        if (!fs.existsSync(pdfPath)) {
+          res.status(404).json({ error: 'Arquivo PDF do modelo de Estudo de Caso não encontrado.' });
+          return;
+        }
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', 'attachment; filename="ANEXO_II_ESTUDO_DE_CASO_SEDUC_129_2025.pdf"');
+        res.sendFile(pdfPath);
         return;
       }
       if (name === 'forms_exemplo.docx') {
         const buf = await buildSampleFormsResponseDocx();
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
         res.setHeader('Content-Disposition', 'attachment; filename="Forms_Estudo_Caso_Exemplo.docx"');
-        res.send(buf);
-        return;
-      }
-      if (name === 'paee.docx') {
-        const buf = await buildSamplePaeeTemplateDocx();
-        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-        res.setHeader('Content-Disposition', 'attachment; filename="PAEE_Modelo_Institucional.docx"');
         res.send(buf);
         return;
       }

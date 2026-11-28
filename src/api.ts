@@ -8,6 +8,14 @@ export function clearStoredDemoSession(): void {
   }
 }
 
+export function getStoredDemoSessionId(): string {
+  try {
+    return window.sessionStorage.getItem(DEMO_SESSION_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
 export async function apiJson<T = any>(url: string, options: RequestInit = {}): Promise<T> {
   const extraHeaders: Record<string, string> = {};
   if (url.startsWith('/api/demo/')) {
@@ -23,8 +31,10 @@ export async function apiJson<T = any>(url: string, options: RequestInit = {}): 
 
   const res = await fetch(url, {
     credentials: 'include',
+    cache: 'no-store',
     ...options,
     headers: {
+      'Cache-Control': 'no-cache',
       ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       ...extraHeaders,
       ...(options.headers || {}),

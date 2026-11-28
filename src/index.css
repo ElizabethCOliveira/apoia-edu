@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Poppins", system-ui, -apple-system, sans-serif;
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --color-navy-950: #071429;
   --color-navy-900: #0B1E3B;
   --color-navy-800: #132D54;
-  --color-azure-600: #2563EB;
+  --color-azure-600: #1D6AD4;
   --color-azure-500: #2B7DE9;
   --color-azure-100: #E6F0FD;
   --color-azure-50: #F2F7FF;
@@ -16,21 +16,71 @@
 }
 
 @layer base {
+  html {
+    font-size: 16px;
+    scroll-behavior: smooth;
+  }
+
+  html[data-font-scale="lg"] {
+    font-size: 18px;
+  }
+
+  html[data-font-scale="xl"] {
+    font-size: 20px;
+  }
+
   html, body {
     font-family: var(--font-sans);
     color: #0F172A;
-    background-color: #F6F8FB;
+    background-color: #E8EFF7;
     -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
   }
 
   h1, h2, h3, h4, h5, h6, .font-display {
     font-family: var(--font-display);
+    text-wrap: balance;
   }
 
   :focus-visible {
-    outline: 2px solid #2B7DE9;
+    outline: 3px solid #2B7DE9;
     outline-offset: 2px;
+    border-radius: 4px;
   }
+}
+
+/* Higher contrast for white-background cards across ApoIA.Edu pages */
+.bg-white.border-slate-200 {
+  border-color: #9FB2C9;
+  box-shadow: 0 2px 8px rgba(11, 30, 59, 0.08), 0 1px 2px rgba(11, 30, 59, 0.05);
+}
+
+.bg-white.border-slate-300 {
+  border-color: #7E96B5;
+  box-shadow: 0 3px 10px rgba(11, 30, 59, 0.1), 0 1px 3px rgba(11, 30, 59, 0.06);
+}
+
+.bg-white.border-slate-200:hover[class*="hover:border-[#2B7DE9]"],
+.bg-white.border-slate-300:hover[class*="hover:border-[#2B7DE9]"] {
+  border-color: #2B7DE9;
+  box-shadow: 0 6px 16px rgba(43, 125, 233, 0.15), 0 2px 4px rgba(11, 30, 59, 0.08);
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  background: #0B1E3B;
+  color: #FFFFFF;
+  padding: 0.75rem 1.25rem;
+  font-weight: 700;
+  font-size: 0.875rem;
+  border-radius: 0 0 0.5rem 0;
+}
+
+.skip-link:focus {
+  left: 0;
 }
 
 .tabular-nums {
@@ -38,6 +88,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
@@ -46,6 +99,9 @@
 }
 
 @media print {
+  html, html[data-font-scale="lg"], html[data-font-scale="xl"] {
+    font-size: 16px !important;
+  }
   body {
     background: #FFFFFF !important;
   }

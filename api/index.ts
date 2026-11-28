@@ -25,9 +25,10 @@ let calls = 0;
 let inFlight = 0;
 const visitors = new Map<string, number>();
 app.use((req, res, next) => {
+  const refinement = /^\/api\/demo\/activities\/[^/]+\/refine$/.test(req.path);
   const generation = req.method === 'POST' &&
-    ['/api/demo/activities/generate', '/api/demo/documents/generate'].includes(req.path);
-  if (!generation || req.body?.useAi !== true) return next();
+    (['/api/demo/activities/generate', '/api/demo/documents/generate'].includes(req.path) || refinement);
+  if (!generation || (refinement ? req.body?.useAi === false : req.body?.useAi !== true)) return next();
   if (!(process.env.GEMINI_API_KEY || process.env.gemini) || (process.env.GEMINI_API_KEY || process.env.gemini) === 'MY_GEMINI_API_KEY') {
     res.status(503).json({ error: 'A chave Gemini ainda não foi configurada na Vercel. Você pode desmarcar a opção de IA para explorar os exemplos.' });
     return;

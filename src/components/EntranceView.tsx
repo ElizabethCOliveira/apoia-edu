@@ -138,7 +138,7 @@ export const EntranceView: React.FC<EntranceViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F8FB] text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-[#E8EFF7] text-slate-900 flex flex-col">
       {/* 3-Zone Top Bar Contract */}
       <header className="bg-white border-b border-slate-200 px-6 lg:px-10 py-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-8">
@@ -175,9 +175,6 @@ export const EntranceView: React.FC<EntranceViewProps> = ({
       </header>
 
       <main id="topo" className="flex-1">
-        {import.meta.env.VITE_PUBLIC_DEMO === 'true' && <div className="bg-amber-50 border-b border-amber-200 px-6 py-4 text-center text-sm text-amber-950">
-          <strong>Demonstração para avaliação — somente dados fictícios.</strong> Use “Experimentar demonstração”. Alterações são temporárias e podem ser reiniciadas. Contas reais estão desativadas. A geração com Gemini usa o servidor e está sujeita à configuração da chave e à cota disponível. Use somente dados fictícios.
-        </div>}
         {/* Hero Split */}
         <section id="acesso" className="max-w-7xl mx-auto px-6 lg:px-10 py-10 lg:py-14">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
@@ -500,7 +497,7 @@ export const EntranceView: React.FC<EntranceViewProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
                     <button
                       type="submit"
-                      disabled={loading || import.meta.env.VITE_PUBLIC_DEMO === 'true'}
+                      disabled={loading}
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#2B7DE9] hover:bg-[#1D6AD4] text-white font-semibold text-sm transition-colors cursor-pointer disabled:opacity-60"
                     >
                       {authAction === 'login' && (accessMode === 'school' ? 'Acessar minha escola' : 'Entrar como professor(a)')}
