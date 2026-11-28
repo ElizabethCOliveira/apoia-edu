@@ -1783,8 +1783,11 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
               </button>
             )}
 
+            {/* keys distintas: sem elas o React reaproveita o mesmo <button> e, no clique que leva à
+                Etapa 4, ele já vira type="submit" e envia o formulário, pulando a revisão. */}
             {genStep < 4 ? (
               <button
+                key="wizard-next"
                 type="button"
                 disabled={wizUploading}
                 onClick={() => {
@@ -1809,6 +1812,7 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
               </button>
             ) : (
               <button
+                key="wizard-submit"
                 type="submit"
                 disabled={busy}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#2B7DE9] hover:bg-[#1D6AD4] text-white font-display text-sm font-bold min-h-[48px] shadow-sm disabled:opacity-60 cursor-pointer"

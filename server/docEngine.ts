@@ -92,6 +92,19 @@ function setCellParagraphTextPreservingStyle(xmlDoc: any, tcNode: any, newText: 
   return true;
 }
 
+/**
+ * A segunda célula da linha é outro rótulo, não um valor (ex.: "Data de Nascimento:" | "Idade:"
+ * ou "( ) Deficiência Intelectual" | "( ) Deficiência Visual"). Nesses modelos cada célula traz o
+ * próprio "Rótulo: valor"; tratar a vizinha como valor fazia o campo parecer "já preenchido".
+ */
+export function looksLikeLabelCell(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  if (/^\(\s*[xX]?\s*\)\s*\S/.test(t)) return true;
+  if (/^_{3,}/.test(t)) return true;
+  return /^[^:\n]{1,40}:(\s|$)/.test(t);
+}
+
 export async function extractSourceContent(
   buffer: Buffer,
   ext: string,
@@ -173,6 +186,7 @@ export async function extractSourceContent(
               if (cells.length >= 2) {
                 const labelText = getTextFromXmlNode(cells[0]).trim();
                 const valueText = getTextFromXmlNode(cells[1]).trim();
+                if (looksLikeLabelCell(valueText) || /^\(\s*[xX]?\s*\)/.test(labelText)) continue;
                 const isPlaceholder =
                   !valueText ||
                   /^_+$/.test(valueText) ||
@@ -479,6 +493,9 @@ export async function fillDocxTemplate(params: {
         const labelText = getTextFromXmlNode(cells[0]).trim();
         const currentCellText = getTextFromXmlNode(cells[1]).trim();
         const lowerLabel = labelText.toLowerCase();
+        const isIntegralRow = /\(X\)\s*Integral/i.test(currentCellText);
+        // Célula vizinha que é outro rótulo: nunca escrever por cima dela.
+        if (!isIntegralRow && (looksLikeLabelCell(currentCellText) || /^\(\s*[xX]?\s*\)/.test(labelText))) continue;
 
         // Check Integral checkbox rule
         if (/turno|período/i.test(lowerLabel) && /\(X\)\s*Integral/i.test(currentCellText)) {

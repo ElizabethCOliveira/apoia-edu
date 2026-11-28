@@ -1,4 +1,18 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import {
+  alignImagePromptWithItems,
+  isBankImageRelevant,
+  isCountingExercise,
+  stripAnswerHintsFromCards,
+  stripCountsFromCountingItems,
+  unpairMatchingItems,
+} from './activitySafety.ts';
+import {
+  aiSuggestableKeys,
+  applyAiFieldSuggestions,
+  buildOfficialDocumentFields,
+  subjectEvidence,
+} from './officialDocumentFields.ts';
 import type {
   AccessibilityMode,
   ActivityContent,
@@ -11,6 +25,7 @@ import type {
   ImageBankCandidate,
   ImageStylePreference,
   LiteracyStage,
+  PedagogicalDocument,
   PeIObjectiveItem,
   SourceConflict,
   SourceRecord,
@@ -420,6 +435,13 @@ export async function generateDocumentDraft(params: {
   useAi: boolean;
   isDemo: boolean;
   confirmedCurriculum?: string;
+  /** Documentos já registrados do estudante (versões anteriores, Estudo de Caso, PAEE...). */
+  priorDocuments?: PedagogicalDocument[];
+  /**
+   * true quando a minuta usa o modelo oficial do site (ou nenhum modelo): os campos são os do
+   * ANEXO II/III/IV. false quando a escola enviou o próprio modelo, que é lido célula a célula.
+   */
+  officialLayout?: boolean;
 }): Promise<DocumentContentPayload> {
   const {
     docType,
@@ -434,6 +456,8 @@ export async function generateDocumentDraft(params: {
     useAi,
     isDemo,
     confirmedCurriculum,
+    priorDocuments = [],
+    officialLayout = false,
   } = params;
 
   const missingRequestedFiles: string[] = [];
@@ -442,7 +466,7 @@ export async function generateDocumentDraft(params: {
       /estudo-de-caso-educacao-inclusiva/i.test(s.title) ||
       /estudo-de-caso-educacao-inclusiva/i.test(s.originalFilename)
   );
-  if (docType === 'estudo_de_caso' && !hasEstudoOrientacao) {
+  if (docType === 'estudo_de_caso' && !hasEstudoOrientacao && !officialLayout) {
     missingRequestedFiles.push(
       'Arquivo de orientação "estudo-de-caso-educacao-inclusiva" não localizado nas fontes. Anexe-o para aplicar suas diretrizes específicas.'
     );
@@ -481,7 +505,20 @@ export async function generateDocumentDraft(params: {
     templateEditableUsed,
     templateFormatNote,
     consultedSources,
+    skipTemplateFields: officialLayout,
   });
+
+  if (officialLayout) {
+    applyOfficialLayout(localDraft, {
+      docType,
+      student,
+      sources,
+      priorDocuments,
+      subject,
+      bimester,
+      schoolYear,
+    });
+  }
 
   if (!useAi) {
     return localDraft;
@@ -525,6 +562,27 @@ Regras inegociáveis:
 8. Para PEI: priorize 1. PAEE, 2. Estudo de Caso, 3. Escopo-Sequência e Guia Priorizado, 4. Guia de Aprendizagem. Copie códigos e descrições de Habilidades e AES exatamente das fontes; se ausente na fonte, marque como pendente e não invente código.
 ${revisionInstruction ? `Solicitação de revisão humana: ${revisionInstruction}` : ''}`;
 
+  const allowedSuggestionKeys = new Set(aiSuggestableKeys(docType));
+  const pendingNarrative = officialLayout
+    ? localDraft.fields.filter((f) => f.status === 'pendente' && allowedSuggestionKeys.has(f.fieldKey))
+    : [];
+  const filledForContext = officialLayout
+    ? localDraft.fields
+        .filter((f) => f.status === 'preenchido' && !/nome|nascimento|endereco|telefone|responsaveis|emergencia|email|contato|diretor|coordenador|cgpg|regente/.test(f.fieldKey))
+        .map((f) => `- ${f.label}: ${sanitizeForLgpd(f.value).slice(0, 300)}`)
+        .join('\n')
+    : '';
+  const pendingNarrativeBlock =
+    pendingNarrative.length > 0
+      ? `
+Campos já preenchidos no modelo oficial (contexto, não repita):
+${filledForContext || '- nenhum'}
+
+Campos narrativos ainda vazios no modelo oficial. Sugira texto em officialFieldSuggestions SOMENTE com base nas fontes e no perfil acima; se não houver base, não sugira o campo:
+${pendingNarrative.map((f) => `- ${f.fieldKey}: ${f.label}`).join('\n')}
+`
+      : '';
+
   const prompt = `Tarefa: Elaborar minuta de ${docType.toUpperCase()} (${subject || 'Geral'}, ${bimester || 'Período geral'}, Ano letivo ${schoolYear || '2026'}).
 Currículo selecionado: ${confirmedCurriculum || 'Não especificado'}.
 
@@ -536,62 +594,89 @@ ${sourceExcerpts || 'Sem fontes anexadas além do perfil pedagógico.'}
 
 Registros de aplicação do período:
 ${feedbackExcerpts}
-
+${pendingNarrativeBlock}
 Retorne apenas JSON válido seguindo o esquema.`;
 
-  const parsed = await callGeminiWithRetry(async (model) => {
-    const response = await ai.models.generateContent({
-      model,
-      contents: prompt,
-      config: {
-        systemInstruction,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        maxOutputTokens: 4096,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            axes: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  axisNumber: { type: Type.STRING },
-                  title: { type: Type.STRING },
-                  narrativeParagraphs: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  originReference: { type: Type.STRING },
-                  estudanteRelato: { type: Type.STRING },
-                  familiaRelato: { type: Type.STRING },
-                  equipeRelato: { type: Type.STRING },
+  let parsed: any;
+  try {
+    parsed = await callGeminiWithRetry(async (model) => {
+      const response = await ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          systemInstruction,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          maxOutputTokens: 4096,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              axes: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    axisNumber: { type: Type.STRING },
+                    title: { type: Type.STRING },
+                    narrativeParagraphs: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    originReference: { type: Type.STRING },
+                    estudanteRelato: { type: Type.STRING },
+                    familiaRelato: { type: Type.STRING },
+                    equipeRelato: { type: Type.STRING },
+                  },
+                },
+              },
+              peiObjectives: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    adaptedObjective: { type: Type.STRING },
+                    strategies: { type: Type.STRING },
+                    resources: { type: Type.STRING },
+                    participationModes: { type: Type.STRING },
+                    monitoringInstruments: { type: Type.STRING },
+                    successCriteria: { type: Type.STRING },
+                    barrier: { type: Type.STRING },
+                    supportOrStrategy: { type: Type.STRING },
+                    outcomeText: { type: Type.STRING },
+                    originReference: { type: Type.STRING },
+                  },
+                },
+              },
+              narrativeGaps: { type: Type.ARRAY, items: { type: Type.STRING } },
+              pendingItems: { type: Type.ARRAY, items: { type: Type.STRING } },
+              officialFieldSuggestions: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    fieldKey: { type: Type.STRING },
+                    value: { type: Type.STRING },
+                  },
                 },
               },
             },
-            peiObjectives: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  adaptedObjective: { type: Type.STRING },
-                  strategies: { type: Type.STRING },
-                  resources: { type: Type.STRING },
-                  participationModes: { type: Type.STRING },
-                  monitoringInstruments: { type: Type.STRING },
-                  successCriteria: { type: Type.STRING },
-                  barrier: { type: Type.STRING },
-                  supportOrStrategy: { type: Type.STRING },
-                  outcomeText: { type: Type.STRING },
-                  originReference: { type: Type.STRING },
-                },
-              },
-            },
-            narrativeGaps: { type: Type.ARRAY, items: { type: Type.STRING } },
-            pendingItems: { type: Type.ARRAY, items: { type: Type.STRING } },
           },
         },
-      },
+      });
+      return JSON.parse((response.text || '{}').trim());
     });
-    return JSON.parse((response.text || '{}').trim());
-  });
+  } catch (err) {
+    // A IA ficou indisponível (cota, rede, resposta inválida): a minuta montada com as fontes continua válida.
+    if (!officialLayout) throw err;
+    localDraft.pendingItems = Array.from(
+      new Set([
+        ...localDraft.pendingItems,
+        'A IA não respondeu agora: a minuta foi montada só com os documentos e fontes do estudante. Os campos vazios ficaram pendentes.',
+      ])
+    );
+    return localDraft;
+  }
+
+  if (officialLayout) {
+    localDraft.fields = applyAiFieldSuggestions(docType, localDraft.fields, parsed.officialFieldSuggestions);
+  }
 
   // Merge AI proposals strictly into local verified structure (preserving template fields, formulas, exact curriculum codes, and origin tags)
   if (docType === 'estudo_de_caso' && Array.isArray(parsed.axes) && parsed.axes.length > 0) {
@@ -650,6 +735,59 @@ Retorne apenas JSON válido seguindo o esquema.`;
   return localDraft;
 }
 
+/**
+ * Preenche a minuta com os campos do modelo oficial (ANEXO II/III/IV) a partir dos documentos já
+ * registrados, das fontes e do perfil. É o que o DOCX oficial usa ao ser baixado.
+ */
+function applyOfficialLayout(
+  draft: DocumentContentPayload,
+  ctx: {
+    docType: DocType;
+    student: Student;
+    sources: SourceRecord[];
+    priorDocuments: PedagogicalDocument[];
+    subject: string;
+    bimester: string;
+    schoolYear: string;
+  }
+): void {
+  const curriculumSkills = ctx.docType === 'pei' ? extractCurriculumCodesFromSources(ctx.sources) : [];
+  const official = buildOfficialDocumentFields({ ...ctx, curriculumSkills });
+  // O aviso genérico de "habilidade pendente" já está no campo oficial pei_habilidades.
+  const extra = draft.fields.filter((f) => f.fieldKey !== 'pei_habilidade_pendente');
+  draft.fields = [...official, ...extra];
+  draft.templateEditableUsed = true;
+  draft.templateFormatNote =
+    'Minuta montada no modelo oficial do site. Os campos vêm dos documentos já registrados do estudante, das fontes anexadas e do perfil pedagógico; o que não tem fonte fica pendente.';
+
+  if (ctx.docType === 'pei' && draft.peiObjectives && draft.peiObjectives.length > 0) {
+    const get = (key: string) => String(official.find((f) => f.fieldKey === key)?.value || '').trim();
+    const obj = draft.peiObjectives[0];
+    const strategies = get('pei_estrategias');
+    const resources = get('pei_recursos_acessibilidade');
+    if (strategies) {
+      obj.strategies = strategies;
+      obj.supportOrStrategy = strategies;
+    }
+    if (resources) obj.resources = resources;
+    if (!obj.skillCode) {
+      const evidence = subjectEvidence(ctx.subject, official, ctx.priorDocuments);
+      const subj = ctx.subject || 'no componente';
+      obj.adaptedObjective = evidence
+        ? `Avançar em ${subj} a partir do que o estudante já realiza (${evidence.replace(/[.\s]+$/, '')}), com o apoio planejado e etapas curtas.`
+        : `Definir com a equipe um objetivo de ${subj} a partir de uma avaliação do que o estudante já realiza; ainda não há registro desse componente nas fontes.`;
+      obj.originReference = evidence
+        ? 'Sugestão para revisão · Base: Estudo de Caso do estudante'
+        : obj.originReference;
+      if (!evidence) {
+        draft.pendingItems = Array.from(
+          new Set([...draft.pendingItems, `Não há registro do desempenho em ${subj} no Estudo de Caso: avalie antes de fechar o objetivo.`])
+        );
+      }
+    }
+  }
+}
+
 function buildLocalDocumentDraft(params: {
   docType: DocType;
   student: Student;
@@ -664,6 +802,7 @@ function buildLocalDocumentDraft(params: {
   templateEditableUsed: boolean;
   templateFormatNote: string;
   consultedSources: DocumentContentPayload['consultedSources'];
+  skipTemplateFields?: boolean;
 }): DocumentContentPayload {
   const {
     docType,
@@ -679,6 +818,7 @@ function buildLocalDocumentDraft(params: {
     templateEditableUsed,
     templateFormatNote,
     consultedSources,
+    skipTemplateFields = false,
   } = params;
 
   const fields: DocumentFieldEntry[] = [];
@@ -687,7 +827,8 @@ function buildLocalDocumentDraft(params: {
   const pendingItems: string[] = [];
 
   // Detect template markers (Integral, XX de fevereiro, TIMBRE)
-  const markers = templateSource?.parsedStructure?.markersDetected;
+  // Marcadores do modelo da escola (no modelo oficial do site o cabeçalho e a data são montados à parte).
+  const markers = skipTemplateFields ? undefined : templateSource?.parsedStructure?.markersDetected;
   if (markers?.hasIntegralCheckbox) {
     pendingItems.push('Turno "Integral" constava marcado como exemplo no modelo e foi desmarcado aguardando confirmação da equipe.');
   }
@@ -698,8 +839,8 @@ function buildLocalDocumentDraft(params: {
     pendingItems.push('Marcador "TIMBRE DA UNIDADE ESCOLAR" preservado até envio e autorização do timbre oficial.');
   }
 
-  // Inspect existing fields from template
-  if (templateSource?.parsedStructure?.fields) {
+  // Inspect existing fields from template (only for the school's own uploaded template)
+  if (!skipTemplateFields && templateSource?.parsedStructure?.fields) {
     for (const tf of templateSource.parsedStructure.fields) {
       if (tf.kind === 'axis_narrative') continue;
       if (tf.hasFormula) {
@@ -892,7 +1033,7 @@ function buildLocalDocumentDraft(params: {
         outcomeDescription:
           periodApplications.length > 0
             ? `Observado em ${periodApplications.length} aplicação(ões) do período.`
-            : 'Resultado esperado: ampliar autonomia na compreensão dos enunciados.',
+            : 'Ampliar a autonomia na compreensão dos enunciados.',
         originReference: ecSources[0]
           ? `${ecSources[0].title} (v${ecSources[0].versionNumber})`
           : 'Perfil pedagógico do estudante',
@@ -1007,8 +1148,7 @@ function buildLocalDocumentDraft(params: {
       barrier: student.barriers || 'Sobrecarga em enunciados extensos sem apoio visual.',
       supportOrStrategy: student.workingStrategies || 'Roteiro visual e mediação em etapas.',
       outcomeType: periodApplications.length > 0 ? 'observado' : 'esperado',
-      outcomeText:
-        obsSummary || 'Resultado esperado: participação ativa nas propostas do bimestre com mediação planejada.',
+      outcomeText: obsSummary || 'Participação ativa nas propostas do bimestre com mediação planejada.',
       originKind: 'sugestao_pedagogica',
       originReference: `Sugestão para revisão · Prioridade: ${prioritySource}${baseSkill ? ` + ${baseSkill.sourceTitle}` : ''}`,
     },
@@ -1400,7 +1540,7 @@ DIRETRIZES PEDAGÓGICAS PERMANENTES E INEGOCIÁVEIS:
 4. ADOLESCENTES E ADULTOS EM HABILIDADES INICIAIS: Uma atividade para adolescente ou adulto DEVE manter apresentação, vocabulário e exemplos do cotidiano compatíveis com sua faixa etária, mesmo ao trabalhar habilidades iniciais de leitura, escrita ou matemática.
 5. DESENHO UNIVERSAL PARA A APRENDIZAGEM (DUA): Ofereça múltiplas possibilidades de representação, participação, ação e expressão (ex.: resposta escrita, oral, apontamento, digitação ou comunicação alternativa).
 6. PERFIL INDIVIDUAL E USO CRITERIOSO DE INTERESSES: Não aplique adaptações padronizadas exclusivamente com base no diagnóstico; considere o perfil pedagógico individual, mantendo vínculo com o objetivo curricular da turma e, quando disponíveis, com o PEI e o PAEE. NÃO utilize interesses registrados do estudante como parte dos exercícios se o tema e os objetivos da aula forem diferentes — só utilize interesses registrados se o tema for relevante ao conteúdo da aula, sem atrapalhar o objetivo da aprendizagem.
-7. PROIBIÇÃO ABSOLUTA DE RESPOSTAS NOS EXERCÍCIOS DO ESTUDANTE: NUNCA coloque respostas, gabarito, exercícios já resolvidos, alternativas pré-marcadas (como "(X)") ou pistas óbvias dentro dos campos voltados ao estudante ("title", "instruction", "items", "visualAidCaption", "visualAidCards" ou "visualAidImagePrompt"). Em múltipla escolha, use parênteses vazios "(  )" com alternativas equilibradas; em ordenação, apresente os passos fora de ordem. Coloque a resposta correta EXCLUSIVAMENTE no campo "answerKey" (que fica separado para uso docente).
+7. PROIBIÇÃO ABSOLUTA DE RESPOSTAS NOS EXERCÍCIOS DO ESTUDANTE: NUNCA coloque respostas, gabarito, exercícios já resolvidos, alternativas pré-marcadas (como "(X)") ou pistas óbvias dentro dos campos voltados ao estudante ("title", "instruction", "items", "visualAidCaption", "visualAidCards" ou "visualAidImagePrompt"). Em múltipla escolha, use parênteses vazios "(  )" com alternativas equilibradas; em ordenação, apresente os passos fora de ordem. Coloque a resposta correta EXCLUSIVAMENTE no campo "answerKey" (que fica separado para uso docente). Em exercícios de contagem ou de quantidade, a quantidade aparece SOMENTE na ilustração: itens e cartões trazem só o nome do elemento (ex.: "( ) TUCANOS", nunca "( ) 4 TUCANOS"), e o visualAidImagePrompt descreve em inglês a quantidade exata de cada grupo (ex.: "4 toucans, 2 jaguars, 1 river dolphin, in separate groups"). Em exercícios de ligar, os itens não vêm ligados à resposta.
 8. DIRETRIZES PARA IMAGENS E APOIOS VISUAIS:
    - Estilo selecionado pelo professor: ${effectiveImageStyle}.
    - Priorize fotografias, imagens realistas e ilustrações semirrealistas de objetos, ambientes, pessoas, animais e situações reais do cotidiano brasileiro.
@@ -1585,7 +1725,7 @@ Regras adicionais:
             : i <= 1
             ? ('cartao_associacao' as const)
             : ('nenhum' as const);
-        const cards =
+        const rawCards =
           effectiveImageStyle === 'sem_imagens'
             ? undefined
             : Array.isArray(ex.visualAidCards)
@@ -1598,6 +1738,17 @@ Regras adicionais:
                   icon: c.icon ? String(c.icon) : undefined,
                 }))
             : undefined;
+        // A ilustração usa os rótulos completos (ex.: "3 CAPIVARAS" para desenhar 3 capivaras);
+        // a folha do estudante mostra os cartões sem a resposta ("CAPIVARAS").
+        const cards = stripAnswerHintsFromCards(rawCards);
+        const exInstruction = String(ex.instruction || '');
+        const exTitle = String(ex.title || '');
+        const rawItems: string[] = Array.isArray(ex.items)
+          ? ex.items
+              .map((it: any) => upperIfInitial(stripAnswerLeaksFromStudentText(String(it))))
+              .filter((it: string) => it.length > 0)
+          : [];
+        const studentItems = stripCountsFromCountingItems(unpairMatchingItems(rawItems), exInstruction, exTitle);
         const altDescription =
           chosenVisual === 'nenhum'
             ? ''
@@ -1611,11 +1762,7 @@ Regras adicionais:
           title: upperIfInitial(stripAnswerLeaksFromStudentText(ex.title || `Atividade ${i + 1}`)),
           instruction: upperIfInitial(stripAnswerLeaksFromStudentText(ex.instruction || '')),
           interactionType: (ex.interactionType as any) || (literacyStage === 'alfabetizado' ? 'resposta_curta' : 'pareamento'),
-          items: Array.isArray(ex.items)
-            ? ex.items
-                .map((it: any) => upperIfInitial(stripAnswerLeaksFromStudentText(String(it))))
-                .filter((it: string) => it.length > 0)
-            : [],
+          items: studentItems,
           visualAidSpec: {
             type: chosenVisual,
             caption:
@@ -1632,11 +1779,14 @@ Regras adicionais:
             imagePrompt:
               chosenVisual === 'nenhum'
                 ? undefined
-                : String(
-                    ex.visualAidImagePrompt ||
-                      `Real-world educational visual for ${subject} about ${theme}: ${ex.title || ''}${
-                        cards && cards.length > 0 ? ` showing ${cards.map((c: any) => c.label).join(', ')}` : ''
-                      }`
+                : alignImagePromptWithItems(
+                    String(
+                      ex.visualAidImagePrompt ||
+                        `Real-world educational visual for ${subject} about ${theme}: ${ex.title || ''}${
+                          rawCards && rawCards.length > 0 ? ` showing ${rawCards.map((c: any) => c.label).join(', ')}` : ''
+                        }`
+                    ),
+                    isCountingExercise(exInstruction, exTitle) ? rawItems : []
                   ),
           },
           responseLines: Math.min(Math.max(Number(ex.responseLines || (literacyStage === 'alfabetizado' ? 2 : 1)), 1), 4),
@@ -1650,40 +1800,33 @@ Regras adicionais:
 
       // 1. Apply validated Pexels / CK-12 bank images first when requested by the teacher
       if (effectiveImageStyle !== 'sem_imagens' && webBankImages.length > 0) {
-        const bankTargets = sliced
-          .filter((ex) => ex.visualAidSpec && ex.visualAidSpec.type !== 'nenhum')
-          .slice(0, Math.min(2, webBankImages.length));
+        const usedBankImages = new Set<string>();
+        const bankTargets = sliced.filter((ex) => ex.visualAidSpec && ex.visualAidSpec.type !== 'nenhum').slice(0, 2);
 
-        bankTargets.forEach((ex, idx) => {
-          const bankImg = webBankImages[idx];
-          if (!bankImg || !ex.visualAidSpec) return;
+        bankTargets.forEach((ex) => {
+          if (!ex.visualAidSpec) return;
+          // Só usa a foto se ela mostra o que o exercício pede; senão o exercício segue para a ilustração.
+          const bankImg = webBankImages.find(
+            (img) =>
+              !usedBankImages.has(img.imageUrl) &&
+              isBankImageRelevant(img, {
+                title: ex.title,
+                instruction: ex.instruction,
+                items: ex.items,
+                cardLabels: (ex.visualAidSpec?.cards || []).map((c) => c.label),
+              })
+          );
+          if (!bankImg) return;
+          usedBankImages.add(bankImg.imageUrl);
           const dt = new Date(bankImg.consultedAt).toLocaleDateString('pt-BR');
           ex.visualAidSpec.imageUrl = bankImg.imageUrl;
           ex.visualAidSpec.sourceCitation = upperIfInitial(`Banco de imagens ${bankImg.sourceName} (consultado em ${dt})`);
           ex.visualAidSpec.sourcePageUrl = bankImg.pageUrl;
-          ex.visualAidSpec.altText = bankImg.altText || ex.visualAidSpec.altText;
+          // A descrição do banco costuma ser uma lista de etiquetas ("Ai Gerado, Flores, Tucano").
+          ex.visualAidSpec.altText = `Fotografia (${bankImg.sourceName}): ${bankImg.altText}`;
           ex.visualAidSpec.imageStyleUsed = effectiveImageStyle;
           imagesGenerated += 1;
-
-          if (!mergedWebReferences.some((r) => r.url === bankImg.pageUrl)) {
-            let bankDomain = 'pexels.com';
-            try {
-              bankDomain = new URL(bankImg.pageUrl).hostname.replace(/^www\./i, '');
-            } catch {
-              bankDomain = bankImg.sourceName === 'CK-12' ? 'ck12.org' : 'pexels.com';
-            }
-            mergedWebReferences.push({
-              title: `${bankImg.title} (Imagem · ${bankImg.sourceName})`,
-              url: bankImg.pageUrl,
-              consultedAt: bankImg.consultedAt,
-              snippet: bankImg.altText,
-              domain: bankDomain,
-              sourceCategory:
-                bankImg.sourceName === 'CK-12' || bankImg.sourceName === 'Wikimedia Commons'
-                  ? 'instituicao_educacional'
-                  : 'referencia_educacional',
-            });
-          }
+          // O crédito da foto fica embaixo da imagem; página de banco de imagens não é referência educacional.
         });
       }
 

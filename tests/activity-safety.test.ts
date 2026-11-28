@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { alignImagePromptWithItems, stripAnswerHintsFromCards, unpairMatchingItems } from '../server/activitySafety.ts';
+import {
+  alignImagePromptWithItems,
+  isBankImageRelevant,
+  stripAnswerHintsFromCards,
+  stripCountsFromCountingItems,
+  unpairMatchingItems,
+} from '../server/activitySafety.ts';
 
 describe('cartões da folha do estudante não entregam a resposta', () => {
   it('remove quantidades e o número correspondente numa atividade de contagem', () => {
@@ -96,5 +102,63 @@ describe('ilustração alinhada ao exercício', () => {
   it('mantém o pedido original quando não há itens ou há itens demais', () => {
     expect(alignImagePromptWithItems('Solar system', [])).toBe('Solar system');
     expect(alignImagePromptWithItems('X', Array.from({ length: 7 }, (_, i) => `item ${i}`))).toBe('X');
+  });
+});
+
+describe('exercícios de contagem não trazem a quantidade escrita no item', () => {
+  // Casos reais observados na demo em 28/11/2026.
+  it('tira a quantidade dos itens de marcar', () => {
+    const items = stripCountsFromCountingItems(
+      ['( ) 2 ONÇAS', '( ) 4 TUCANOS', '( ) 1 BOTO'],
+      'CONTE OS ANIMAIS E FAÇA UM X NO QUADRO QUE TEM 4 ANIMAIS.'
+    );
+    expect(items).toEqual(['( ) ONÇAS', '( ) TUCANOS', '( ) BOTO']);
+  });
+
+  it('tira a quantidade dos itens de ligar e mantém as opções', () => {
+    const paired = unpairMatchingItems(['1 ARARA --- ( ) 3', '3 CAPIVARAS --- ( ) 1', '5 TARTARUGAS --- ( ) 5']);
+    const items = stripCountsFromCountingItems(paired, 'CONTE OS ANIMAIS EM CADA GRUPO E LIGUE AO NÚMERO CORRESPONDENTE.');
+    expect(items.slice(0, 3)).toEqual(['ARARA ⟶ ______', 'CAPIVARAS ⟶ ______', 'TARTARUGAS ⟶ ______']);
+    expect(items[3]).toMatch(/^OPÇÕES: /);
+  });
+
+  it('não mexe em exercício que não é de contagem', () => {
+    const items = ['( ) 3 lados', '( ) 4 lados'];
+    expect(stripCountsFromCountingItems(items, 'Qual figura é um quadrado?')).toEqual(items);
+  });
+});
+
+describe('foto de banco de imagens só entra quando mostra o que o exercício pede', () => {
+  it('recusa foto em exercício de contagem e foto marcada como gerada por IA', () => {
+    expect(
+      isBankImageRelevant(
+        { title: 'Números Animados', altText: 'Ai Gerado, Flores Bonitas, Tucano' },
+        { instruction: 'CONTE OS ANIMAIS E LIGUE AO NÚMERO', items: ['ARARA', 'TUCANO'] }
+      )
+    ).toBe(false);
+    expect(
+      isBankImageRelevant(
+        { altText: 'Tucano, Ai Gerado' },
+        { instruction: 'Observe o tucano e escreva o nome da ave.' }
+      )
+    ).toBe(false);
+  });
+
+  it('recusa foto sem relação com o exercício e página de vídeo', () => {
+    expect(
+      isBankImageRelevant({ altText: 'Contando, Números' }, { instruction: 'Identifique os planetas do Sistema Solar.' })
+    ).toBe(false);
+    expect(
+      isBankImageRelevant(
+        { altText: 'Planeta Terra', pageUrl: 'https://pixabay.com/pt/videos/search/planeta/' },
+        { instruction: 'Identifique o planeta Terra.' }
+      )
+    ).toBe(false);
+  });
+
+  it('aceita foto que mostra o elemento do exercício', () => {
+    expect(
+      isBankImageRelevant({ altText: 'Planeta Terra visto do espaço' }, { instruction: 'Circule o planeta onde vivemos.', items: ['TERRA', 'MARTE'] })
+    ).toBe(true);
   });
 });

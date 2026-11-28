@@ -260,6 +260,49 @@ export function sanitizeScrapedReferenceText(raw: string, maxLength = 650): stri
   return text;
 }
 
+type SchoolStage = 'infantil' | 'fundamental' | 'medio' | null;
+
+/** Etapa escolar a partir do ano/série cadastrado ("2º Ano EF", "1ª série EM", "Pré II"...). */
+export function schoolStageFromGrade(gradeLevel?: string): SchoolStage {
+  const g = String(gradeLevel || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  if (!g.trim()) return null;
+  if (/\b(em|ensino medio)\b/.test(g)) return 'medio';
+  if (/\b(ei|infantil|pre|creche|maternal)\b/.test(g)) return 'infantil';
+  if (/\b(ef|fundamental|ano)\b/.test(g)) return 'fundamental';
+  return null;
+}
+
+/**
+ * Referência de outra etapa não serve ao professor (caso real: BNCC do Ensino Médio
+ * para uma aluna do 2º ano). Também tira páginas de bancos de imagens, que não são referência.
+ */
+export function isReferenceCompatibleWithGrade(
+  ref: { title: string; url: string; domain: string },
+  gradeLevel?: string
+): boolean {
+  if (IMAGE_BANK_SITES.some((b) => ref.domain === b.domain || ref.domain.endsWith(`.${b.domain}`))) return false;
+  const stage = schoolStageFromGrade(gradeLevel);
+  if (!stage) return true;
+  const text = `${ref.title} ${ref.url}`
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  const mentionsMedio = /ensino[\s._-]*medio/.test(text);
+  const mentionsInfantil = /educacao[\s._-]*infantil/.test(text);
+  const mentionsFundamental = /ensino[\s._-]*fundamental|\bef\b|anos[\s._-]*(iniciais|finais)/.test(text);
+  if (stage !== 'medio' && mentionsMedio && !mentionsFundamental && !mentionsInfantil) return false;
+  if (stage === 'medio' && mentionsInfantil && !mentionsMedio) return false;
+  return true;
+}
+
+function stageQueryHint(gradeLevel?: string): string {
+  const stage = schoolStageFromGrade(gradeLevel);
+  return stage === 'fundamental' ? ' ensino fundamental' : stage === 'infantil' ? ' educação infantil' : stage === 'medio' ? ' ensino médio' : '';
+}
+
 function buildPrioritizedSearchQuery(cleanTopic: string): string {
   const isLegislationOrInclusionCore =
     /\b(lbi|bncc|aee|pei|paee|dua|desenho universal|educa[çc][ãa]o inclusiva|educa[çc][ãa]o especial|resolu[çc][ãa]o|lei|decreto|diretrizes|alfabetiza[çc][ãa]o|acessibilidade)\b/i.test(
@@ -368,6 +411,8 @@ export async function searchEducationalReferences(params: {
   isDemo?: boolean;
   redactTokens?: string[];
   bypassCache?: boolean;
+  /** Ano/série do estudante: filtra referências de outra etapa escolar. */
+  gradeLevel?: string;
 }): Promise<WebReferenceSearchResult> {
   const bypassCache = params.bypassCache !== false;
   const cleanTopic = sanitizePedagogicalSearchTopic(params.subject, params.theme, params.redactTokens);
@@ -382,7 +427,7 @@ export async function searchEducationalReferences(params: {
     };
   }
 
-  const prioritizedQuery = buildPrioritizedSearchQuery(cleanTopic);
+  const prioritizedQuery = buildPrioritizedSearchQuery(cleanTopic) + stageQueryHint(params.gradeLevel);
   const normalizedKey = normalizeQueryKey(prioritizedQuery);
   const queryHash = crypto.createHash('sha256').update(normalizedKey).digest('hex');
 
@@ -487,6 +532,9 @@ export async function searchEducationalReferences(params: {
       const rawBody = String(raw?.markdown || raw?.description || raw?.metadata?.description || '').trim();
       const safeSnippet = sanitizeScrapedReferenceText(rawBody, 650);
       const { category, priority } = classifySourceDomain(urlCheck.domain);
+      if (!isReferenceCompatibleWithGrade({ title: safeTitle, url: urlCheck.normalizedUrl, domain: urlCheck.domain }, params.gradeLevel)) {
+        continue;
+      }
 
       scored.push({
         priority,
