@@ -117,11 +117,12 @@ Os PDFs foram publicados com autorização da proprietária e sem metadados pess
 
 ### O que o professor precisa enviar
 
-Os documentos de apoio já cadastrados não bastam para gerar o PEI.
+Os documentos de apoio já cadastrados não bastam para gerar o PAEE e o PEI.
 
 | Documento | O que enviar, além do que já está na plataforma |
 | --- | --- |
 | PEI | O **currículo do bimestre**, com as habilidades, os conteúdos e as demais informações do período. Sem ele, o PEI não tem de onde tirar os objetivos da disciplina. |
+| PAEE | O mesmo **currículo do bimestre**. Sem ele, o PAEE não tem a referência do que está sendo trabalhado no período. |
 
 ---
 
