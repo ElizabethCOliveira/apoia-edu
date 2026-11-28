@@ -143,3 +143,55 @@ describe('leitura de modelos da escola', () => {
     expect(looksLikeLabelCell('')).toBe(false);
   });
 });
+
+describe('teste guiado: dados fictícios geram PAEE e PEI do 2º bimestre', () => {
+  async function generateFor(name: RegExp, body: Record<string, unknown>) {
+    const agent = request.agent(app);
+    const state = await agent.get('/api/demo/state?profile=teacher');
+    const student = state.body.students.find((s: { displayName: string }) => name.test(s.displayName));
+    expect(student).toBeTruthy();
+    const gen = await agent
+      .post('/api/demo/documents/generate')
+      .send({ studentId: student.id, schoolYear: '2026', useAi: false, ...body });
+    expect(gen.status).toBe(201);
+    const fields = gen.body.document.content.fields as { fieldKey: string; value: string; status: string }[];
+    return (key: string) => fields.find((f) => f.fieldKey === key);
+  }
+
+  it.each([
+    [/Sofia/, 'Língua Portuguesa', 'EF02LP04', /sílabas simples/],
+    [/Clara/, 'Ciências', 'EF05CI06', /grupos alimentares/],
+    [/Lucas/, 'Matemática', 'EF06MA07', /frações/],
+    [/Miguel/, 'Matemática', 'EF03MA16', /sobreposição/],
+  ])('PEI de %s usa só o currículo do 2º bimestre', async (name, subject, code, conteudo) => {
+    const field = await generateFor(name, {
+      docType: 'pei',
+      builtInTemplateKey: 'pei_anexo_iv.docx',
+      subject,
+      bimester: '2º Bimestre',
+    });
+    expect(field('pei_habilidades')?.value).toContain(code);
+    expect(field('pei_habilidades')?.value).not.toMatch(/EF06MA03|EF02LP02|EF05CI02|EF03MA15/);
+    expect(field('pei_conteudos')?.value).toMatch(conteudo);
+    expect(field('pei_periodo')?.value).toBe('2º Bimestre');
+  });
+
+  it('PAEE registra o bimestre escolhido', async () => {
+    const field = await generateFor(/Clara/, {
+      docType: 'paee',
+      builtInTemplateKey: 'paee_anexo_iii.docx',
+      bimester: '2º Bimestre',
+    });
+    expect(field('paee_bimestre')?.value).toContain('2º Bimestre');
+  });
+
+  it('currículo de outro componente não vira habilidade do PEI', async () => {
+    const field = await generateFor(/Clara/, {
+      docType: 'pei',
+      builtInTemplateKey: 'pei_anexo_iv.docx',
+      subject: 'Matemática',
+      bimester: '2º Bimestre',
+    });
+    expect(field('pei_habilidades')?.value || '').not.toContain('EF05CI06');
+  });
+});

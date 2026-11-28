@@ -20,6 +20,15 @@ O ApoIA.Edu ajuda professores e escolas a elaborar o Estudo de Caso, o PAEE e o 
 4. Veja a folha A4 adaptada (CAIXA ALTA, poucos estímulos por página). Use os **ajustes rápidos** (simplificar instruções, reduzir elementos visuais, deixar mais fácil ou mais difícil), troque a imagem de um exercício ou aumente a fonte, e exporte em **DOCX** ou **JPEG**.
 5. Clique em **Registrar como foi** e confira a **linha do tempo** de evidências do estudante.
 
+### Teste guiado: gerar os documentos oficiais
+
+Todos os estudantes da demo têm dados fictícios prontos: escuta da família, relatos da equipe e o currículo do 2º bimestre. Não é preciso enviar nenhum arquivo.
+
+1. No perfil de um estudante, abra **Documentos** e escolha elaborar **Estudo de Caso**, **PAEE** ou **PEI**.
+2. No quadro **Teste guiado · dados fictícios**, clique em **Preencher com dados de exemplo**. O modelo oficial, o currículo e a escuta ficam marcados.
+3. Avance até a Etapa 4 e gere a minuta. Cada campo mostra de onde veio a informação; o que não tem fonte fica como pendente.
+4. Ordem sugerida: Estudo de Caso → PAEE → PEI. Cada documento aproveita o anterior.
+
 > Quer explorar tudo (documentos da escola, transferência entre escolas, perfil Escola)? Veja o [guia completo da demonstração](docs/GUIA_DEMONSTRACAO.md) (15–20 min).
 
 ---
@@ -202,7 +211,7 @@ Os testes rodam num banco SQLite temporário (nunca tocam em `storage/`) e cobre
 | `tests/permissions.test.ts` | Professora só acessa estudante com vínculo ativo; vínculo revogado ou saída da escola bloqueiam na hora; área individual é privada; IA externa nasce desligada |
 | `tests/public-demo.test.ts` | A demo pública bloqueia rotas reais (login, cadastro, admin, estudantes); cada visitante tem sessão isolada; a IA tem proteções de chave ausente e tamanho de entrada |
 | `tests/activity-safety.test.ts` | Os cartões e os itens da folha do estudante nunca mostram a resposta (quantidades, número correspondente, total, pares já ligados); foto de banco de imagens só entra se mostra o que o exercício pede |
-| `tests/demo-documents.test.ts` | Estudo de Caso, PAEE e PEI gerados na demo saem preenchidos no modelo oficial (identificação, elegibilidade, nível de apoio); dado factual sem fonte fica pendente e a IA só sugere campos narrativos |
+| `tests/demo-documents.test.ts` | Estudo de Caso, PAEE e PEI gerados na demo saem preenchidos no modelo oficial (identificação, elegibilidade, nível de apoio); dado factual sem fonte fica pendente e a IA só sugere campos narrativos; no teste guiado, o PAEE e o PEI usam só o currículo do bimestre e do componente escolhidos |
 | `tests/web-references.test.ts` | Referências da internet compatíveis com a etapa do estudante; página de banco de imagens não conta como referência |
 | `tests/auth.test.ts` | Senhas com `scrypt` e salt único; contas pendentes, bloqueadas ou com contrato vencido não entram |
 

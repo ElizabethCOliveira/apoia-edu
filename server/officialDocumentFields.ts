@@ -89,19 +89,19 @@ const ESTUDO_DE_CASO_FIELDS: FieldSpec[] = [
   { key: 'ec_estudante_q1', label: '1. Relação com a escola e amizades', location: EC_ESTUDANTE, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_estudante_q1'), sourceLine(/Relato do estudante:\s*([^\n]+)/i)] },
   { key: 'ec_estudante_q2', label: '2. Atividades preferidas e mais desafiadoras', location: EC_ESTUDANTE, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_estudante_q2'), profile((s) => s.interests)] },
   { key: 'ec_estudante_q3', label: '3. Expressão de necessidades, desejos e interesses', location: EC_ESTUDANTE, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_estudante_q3'), profile((s) => s.communicationModes)] },
-  { key: 'ec_estudante_q4', label: '4. Pedido de ajuda e relação com professores', location: EC_ESTUDANTE, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_estudante_q4')] },
+  { key: 'ec_estudante_q4', label: '4. Pedido de ajuda e relação com professores', location: EC_ESTUDANTE, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_estudante_q4'), sourceLine(/Pedido de ajuda:\s*([^\n]+)/i)] },
   { key: 'ec_estudante_q5', label: '5. Satisfação com apoios atuais e desejados', location: EC_ESTUDANTE, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_estudante_q5'), profile((s) => s.accessibilityResources)] },
   { key: 'ec_escola_q1', label: '1. Participação e interação nos espaços escolares', location: EC_ESCOLA, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_escola_q1'), sourceLine(/Relato da equipe[^:]*:\s*([^\n]+)/i)] },
   { key: 'ec_escola_q2', label: '2. Interesses e expectativas observados pelos docentes', location: EC_ESCOLA, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_escola_q2'), profile((s) => s.interests)] },
   { key: 'ec_escola_q3', label: '3. Desempenho escolar, habilidades, potencialidades e desafios', location: EC_ESCOLA, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_escola_q3'), profile((s) => s.strengths)] },
-  { key: 'ec_escola_q4', label: '4. Envolvimento afetivo e social da turma', location: EC_ESCOLA, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_escola_q4')] },
+  { key: 'ec_escola_q4', label: '4. Envolvimento afetivo e social da turma', location: EC_ESCOLA, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_escola_q4'), sourceLine(/Rela[cç][aã]o com a turma:\s*([^\n]+)/i)] },
   { key: 'ec_escola_q5', label: '5. Percepção da comunidade escolar sobre a interação', location: EC_ESCOLA, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_escola_q5')] },
   { key: 'ec_escola_q6', label: '6. Barreiras do ambiente escolar', location: EC_ESCOLA, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_escola_q6'), profile((s) => s.barriers)] },
-  { key: 'ec_familia_q1', label: '1. Opinião da família sobre a vida escolar', location: EC_FAMILIA, resolvers: [doc('estudo_de_caso', 'ec_familia_q1')] },
+  { key: 'ec_familia_q1', label: '1. Opinião da família sobre a vida escolar', location: EC_FAMILIA, resolvers: [doc('estudo_de_caso', 'ec_familia_q1'), sourceLine(/Opini[aã]o da fam[ií]lia:\s*([^\n]+)/i)] },
   { key: 'ec_familia_q2', label: '2. Envolvimento da família com a escola', location: EC_FAMILIA, resolvers: [doc('estudo_de_caso', 'ec_familia_q2')] },
   { key: 'ec_familia_q3', label: '3. Consciência sobre direitos à educação inclusiva', location: EC_FAMILIA, resolvers: [doc('estudo_de_caso', 'ec_familia_q3')] },
   { key: 'ec_familia_q4', label: '4. Habilidades, necessidades e desafios identificados pela família', location: EC_FAMILIA, resolvers: [doc('estudo_de_caso', 'ec_familia_q4'), sourceLine(/Relato da fam[ií]lia:\s*([^\n]+)/i)] },
-  { key: 'ec_familia_q5', label: '5. Expectativas sobre desenvolvimento e escolarização', location: EC_FAMILIA, resolvers: [doc('estudo_de_caso', 'ec_familia_q5')] },
+  { key: 'ec_familia_q5', label: '5. Expectativas sobre desenvolvimento e escolarização', location: EC_FAMILIA, resolvers: [doc('estudo_de_caso', 'ec_familia_q5'), sourceLine(/Expectativas da fam[ií]lia:\s*([^\n]+)/i)] },
   { key: 'ec_familia_q6', label: '6. Expectativas quanto ao futuro profissional', location: EC_FAMILIA, resolvers: [doc('estudo_de_caso', 'ec_familia_q6')] },
   { key: 'ec_familia_q7', label: '7. Autorregulação emocional e estratégias familiares', location: EC_FAMILIA, resolvers: [doc('estudo_de_caso', 'ec_familia_q7')] },
   { key: 'ec_familia_q8', label: '8. Particularidades do cotidiano', location: EC_FAMILIA, resolvers: [doc('estudo_de_caso', 'ec_familia_q8')] },
@@ -116,7 +116,7 @@ const ESTUDO_DE_CASO_FIELDS: FieldSpec[] = [
   { key: 'ec_autoriza_especificar', label: 'Especificação do contato autorizado', location: EC_CLINICO, resolvers: [doc('estudo_de_caso', 'ec_autoriza_especificar')] },
   { key: 'ec_autoriza_email', label: 'E-mail para contato', location: EC_CLINICO, resolvers: [doc('estudo_de_caso', 'ec_autoriza_email')] },
   { key: 'ec_esp_q1_leitura_escrita', label: '1. Nível de proficiência em leitura e escrita (alfabetização)', location: EC_ESP, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_esp_q1_leitura_escrita'), profile((s) => s.learningLevel)] },
-  { key: 'ec_esp_q2_matematica', label: '2. Conhecimento sobre as quatro operações matemáticas', location: EC_ESP, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_esp_q2_matematica')] },
+  { key: 'ec_esp_q2_matematica', label: '2. Conhecimento sobre as quatro operações matemáticas', location: EC_ESP, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_esp_q2_matematica'), sourceLine(/Quatro opera[cç][oõ]es:\s*([^\n]+)/i)] },
   { key: 'ec_esp_q3_repetitivos', label: '3. Comportamentos repetitivos ou estereotipados', location: EC_ESP, resolvers: [doc('estudo_de_caso', 'ec_esp_q3_repetitivos')] },
   { key: 'ec_esp_q4_hiperfoco', label: '4. Hiperfoco em tema, atividade, objeto ou pessoa', location: EC_ESP, resolvers: [doc('estudo_de_caso', 'ec_esp_q4_hiperfoco')] },
   { key: 'ec_esp_q5_comunicacao', label: '5. Formas de comunicação na rotina escolar', location: EC_ESP, narrative: true, resolvers: [doc('estudo_de_caso', 'ec_esp_q5_comunicacao'), profile((s) => s.communicationModes)] },
@@ -191,7 +191,7 @@ const PEI_FIELDS: FieldSpec[] = [
       doc('pei', 'pei_habilidades', true),
     ],
   },
-  { key: 'pei_conteudos', label: 'Conteúdos do Bimestre', location: 'ANEXO IV – PEI · Quadro Curricular', narrative: true, resolvers: [doc('pei', 'pei_conteudos', true)] },
+  { key: 'pei_conteudos', label: 'Conteúdos do Bimestre', location: 'ANEXO IV – PEI · Quadro Curricular', narrative: true, resolvers: [sourceLine(/Conte[uú]dos do bimestre:\s*([^\n]+)/i), doc('pei', 'pei_conteudos', true)] },
   { key: 'pei_estrategias', label: 'Estratégias e Intervenções Pedagógicas', location: 'ANEXO IV – PEI · Acesso e Participação', narrative: true, resolvers: [doc('pei', 'pei_estrategias', true), doc('paee', 'paee_estrategias_aee'), profile((s) => s.workingStrategies)] },
   { key: 'pei_recursos_acessibilidade', label: 'Recursos de Acessibilidade', location: 'ANEXO IV – PEI · Acesso e Participação', narrative: true, resolvers: [doc('pei', 'pei_recursos_acessibilidade', true), doc('paee', 'paee_materiais_adaptados'), profile((s) => s.accessibilityResources)] },
   { key: 'pei_instrumentos_acompanhamento', label: 'Instrumentos de acompanhamento inclusivo e individualizado', location: 'ANEXO IV – PEI · Avaliação', narrative: true, resolvers: [doc('pei', 'pei_instrumentos_acompanhamento', true)] },
@@ -262,7 +262,8 @@ export function buildOfficialDocumentFields(params: {
   schoolYear: string;
   curriculumSkills?: RequestContext['curriculumSkills'];
 }): DocumentFieldEntry[] {
-  const { docType, student, sources, priorDocuments, subject, bimester, schoolYear } = params;
+  const { docType, student, priorDocuments, subject, bimester, schoolYear } = params;
+  const sources = sourcesForPeriod(params.sources, subject, bimester);
   const ctx: RequestContext = { subject, bimester, schoolYear, curriculumSkills: params.curriculumSkills || [] };
   const rankedByType: Record<DocType, PedagogicalDocument[]> = {
     estudo_de_caso: rankPriorDocuments(priorDocuments, 'estudo_de_caso'),
@@ -368,4 +369,30 @@ export function subjectEvidence(subject: string, fields: DocumentFieldEntry[], p
   const fromEc = valueFromDocs(ec, key, subject, false);
   if (fromEc) return fromEc.value;
   return String(fields.find((f) => f.fieldKey === key)?.value || '').trim();
+}
+
+const norm = (v: string | null | undefined) =>
+  String(v || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+/**
+ * Mantém só o currículo do componente e do bimestre pedidos. Outras fontes (escuta, relatórios)
+ * passam sem filtro. Currículo de outro componente ou bimestre nunca entra: sem currículo do
+ * período, as habilidades ficam pendentes até o professor enviar o currículo certo.
+ */
+export function sourcesForPeriod(sources: SourceRecord[], subject: string, bimester: string): SourceRecord[] {
+  const curricular = sources.filter((s) => s.sourceKind === 'fonte_curricular');
+  if (curricular.length === 0) return sources;
+  const matches = (s: SourceRecord) => {
+    const subj = norm(s.subject);
+    const bim = norm(s.bimester);
+    const subjOk = !subject || !subj || subj === 'geral' || subj === norm(subject);
+    const bimOk = !bimester || !bim || bim === norm(bimester);
+    return subjOk && bimOk;
+  };
+  const kept = curricular.filter(matches);
+  return sources.filter((s) => s.sourceKind !== 'fonte_curricular' || kept.includes(s));
 }

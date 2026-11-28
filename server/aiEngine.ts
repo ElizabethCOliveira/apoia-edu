@@ -11,6 +11,7 @@ import {
   aiSuggestableKeys,
   applyAiFieldSuggestions,
   buildOfficialDocumentFields,
+  sourcesForPeriod,
   subjectEvidence,
 } from './officialDocumentFields.ts';
 import type {
@@ -446,7 +447,7 @@ export async function generateDocumentDraft(params: {
   const {
     docType,
     student,
-    sources,
+    sources: allSources,
     templateSource,
     subject,
     bimester,
@@ -459,6 +460,8 @@ export async function generateDocumentDraft(params: {
     priorDocuments = [],
     officialLayout = false,
   } = params;
+  // Currículo de outro bimestre ou componente não entra na minuta.
+  const sources = sourcesForPeriod(allSources, subject, bimester);
 
   const missingRequestedFiles: string[] = [];
   const hasEstudoOrientacao = sources.some(
@@ -751,7 +754,8 @@ function applyOfficialLayout(
     schoolYear: string;
   }
 ): void {
-  const curriculumSkills = ctx.docType === 'pei' ? extractCurriculumCodesFromSources(ctx.sources) : [];
+  const curriculumSkills =
+    ctx.docType === 'pei' ? extractCurriculumCodesFromSources(sourcesForPeriod(ctx.sources, ctx.subject || '', ctx.bimester || '')) : [];
   const official = buildOfficialDocumentFields({ ...ctx, curriculumSkills });
   // O aviso genérico de "habilidade pendente" já está no campo oficial pei_habilidades.
   const extra = draft.fields.filter((f) => f.fieldKey !== 'pei_habilidade_pendente');
