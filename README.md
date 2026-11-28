@@ -4,18 +4,20 @@
 
 O ApoIA.Edu ajuda professores e escolas a elaborar o Estudo de Caso, o PAEE e o PEI, gerar atividades acessíveis em A4 e registrar o que aconteceu em sala, tudo ligado ao perfil de cada estudante. A IA sugere; o educador revisa e decide.
 
-🔗 **Demo:** https://apoia-edu.vercel.app/ (sem cadastro, só dados fictícios)
-🎬 **Vídeo do pitch:** https://youtu.be/E_XTv19NHMk (legendado)
-🏁 **Hack Brasil 2026:** trilha *Acesso à educação* · time LumiNextTech
+| | |
+| --- | --- |
+| **Demo** | [apoia-edu.vercel.app](https://apoia-edu.vercel.app/) (sem cadastro, só dados fictícios) |
+| **Vídeo do pitch** | [youtu.be/E_XTv19NHMk](https://youtu.be/E_XTv19NHMk) (legendado) |
+| **Evento** | Hack Brasil 2026 · trilha *Acesso à educação* · time LumiNextTech |
 
 ---
 
-## ⚡ Teste em 2 minutos
+## Teste rápido (2 minutos)
 
 1. Abra a [demo](https://apoia-edu.vercel.app/) e clique em **Experimentar demonstração → Entrar como Perfil Professor(a)**.
 2. Escolha **Sofia R.** e veja o **perfil pedagógico**: potencialidades, interesses, comunicação e estratégias que funcionam, sem exigir laudo.
 3. Clique em **Gerar atividade a partir deste objetivo**, preencha um tema (ex.: *Contagem de 1 a 5 com animais*) e clique em **Gerar atividade / plano de aula**.
-4. Veja a folha A4 adaptada (CAIXA ALTA, poucos estímulos por página) e exporte em **DOCX** ou **JPEG**.
+4. Veja a folha A4 adaptada (CAIXA ALTA, poucos estímulos por página). Use os **ajustes rápidos** (simplificar instruções, reduzir elementos visuais, deixar mais fácil ou mais difícil), troque a imagem de um exercício ou aumente a fonte, e exporte em **DOCX** ou **JPEG**.
 5. Clique em **Registrar como foi** e confira a **linha do tempo** de evidências do estudante.
 
 > Quer explorar tudo (documentos da escola, transferência entre escolas, perfil Escola)? Veja o [guia completo da demonstração](docs/GUIA_DEMONSTRACAO.md) (15–20 min).
@@ -46,11 +48,15 @@ Um fluxo único, centrado no estudante:
 | Personalização além do diagnóstico | Perfil com potencialidades, interesses, comunicação, barreiras e estratégias | Atividades pensadas para o estudante, não para o laudo |
 | Acompanhamento com evidências | Registro de participação, alcance do objetivo, nível de apoio e próximo passo | Revisões bimestrais baseadas no que aconteceu |
 | Modelos da própria escola | Importa DOCX, XLSX e PDF e preenche cópias dos modelos institucionais | Menos transcrição manual |
+| Modelos oficiais prontos | Estudo de Caso, PAEE e PEI já disponíveis na plataforma, a partir de documentos oficiais (veja [Documentos oficiais e fontes](#documentos-oficiais-e-fontes)) | A escola começa sem precisar montar modelo |
+| Referências confiáveis | Busca de referências pela API Firecrawl, priorizando fontes oficiais (`.gov.br`, MEC, Inep, BNCC) e instituições educacionais, com link e data de consulta | O professor sabe de onde veio cada referência |
+| Imagens adequadas ao estudante | O professor escolhe o estilo: fotos de bancos livres (Pexels, Wikimedia Commons, Pixabay, Unsplash, CK-12), ilustrações realistas ou simplificadas, pictogramas de CAA ou sem imagens; com texto alternativo | Apoio visual coerente com o perfil |
+| Ajustes rápidos | Simplificar instruções, reduzir elementos visuais, ajustar a dificuldade, trocar a imagem de um exercício e aumentar a fonte (normal, grande, ampliada) | Adaptação fina sem refazer a atividade |
 | Continuidade entre escolas | Código de transferência com aprovação; documentos e registros seguem o estudante | O histórico não recomeça a cada mudança |
 | Revisão humana obrigatória | Minutas com fontes identificadas, pendências e versões | A equipe valida tudo o que a IA sugere |
 | Colaboração com permissões | Perfis Escola e Professor, vínculos e revogação imediata de acesso | Cada profissional vê só o que deve |
 
-## 🏫 De onde viemos: 64 escolas, ~900 professores
+## Origem: Projeto Plural (64 escolas, ~900 professores)
 
 O ApoIA.Edu nasce de uma experiência real na rede pública. No **Projeto Plural – Acessibilidade Curricular**, desenvolvido por Elizabeth Oliveira no Centro de Inovação da Educação Básica Paulista (CIEBP) de Itapecerica da Serra, agentes de IA criados no **Microsoft 365 Copilot** ([documentação](https://github.com/ElizabethCOliveira/ApoIA)) foram implantados para apoiar a criação de atividades acessíveis, PEI, planos de aula e guias de aprendizagem.
 
@@ -87,6 +93,30 @@ O **ApoIA.Edu**, criado durante o Hack Brasil, é essa solução: transforma uma
 
 ---
 
+## Documentos oficiais e fontes
+
+Os modelos e a base legal usados no ApoIA.Edu vêm de fontes oficiais. Pesquisamos os documentos da política nacional e partimos deles para montar os fluxos da plataforma.
+
+**Fonte principal:** [MEC – Política Nacional de Educação Especial Inclusiva (PNEEI) – Documentos](https://www.gov.br/mec/pt-br/pneei/documentos)
+
+| Referência | O que é | Onde aparece no ApoIA |
+| --- | --- | --- |
+| Decreto nº 12.686, de 20/10/2025 | Institui a Política Nacional de Educação Especial Inclusiva (PNEEI) e a Rede Nacional de Educação Especial Inclusiva (Reneei) | Base de todo o fluxo Estudo de Caso → PAEE → PEI |
+| Portaria MEC nº 421, de 15/05/2026 | Regulamenta a PNEEI; prevê a revisão anual do PAEE e do PEI | Versões e revisões dos documentos |
+| Resolução SEDUC nº 129/2025 (SP) | Modelo de Estudo de Caso da rede estadual de São Paulo (Anexo II) | Modelo de Estudo de Caso |
+
+**Modelos em PDF incluídos no repositório** (pasta `public/assets/aistudio/`), servidos pela rota `/api/templates/sample/`:
+
+| Arquivo | Documento |
+| --- | --- |
+| `MODELO_DE_DOCUMENTO_PEI_73fe446d.pdf` | Modelo de PEI (Plano Educacional Individualizado) |
+| `PAEE_5eb6d2fd.pdf` | Modelo de PAEE (Plano de Atendimento Educacional Especializado) |
+| `modelo-de-estudo-de-caso-2026_5e39c911.pdf` | Modelo de Estudo de Caso 2026 |
+
+Os PDFs foram publicados com autorização da proprietária e sem metadados pessoais (autoria, datas e propriedades internas removidas). Texto, número de páginas e aparência foram preservados e conferidos.
+
+---
+
 ## Arquitetura
 
 ```mermaid
@@ -97,6 +127,8 @@ flowchart LR
   API --> DOC[docEngine<br/>DOCX · XLSX · PDF]
   API --> AI[aiEngine]
   AI -->|perfil anônimo| G[Google Gemini<br/>texto + ilustrações]
+  API --> FC[firecrawlService]
+  FC -->|tema sem dados pessoais| F[Firecrawl<br/>referências + imagens]
 ```
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS. Exportação A4 em JPEG via canvas (`src/utils/a4CanvasExport.ts`).
@@ -104,11 +136,13 @@ flowchart LR
 - **Banco:** SQLite com tabelas de escolas (`workspaces`), vínculos professor–estudante, documentos, atividades, registros de aplicação, transferências e log de auditoria administrativa.
 - **Documentos:** `docx`, `exceljs`, `mammoth`, `unpdf` e manipulação direta do XML do DOCX para preencher os modelos da escola mantendo tabelas e mesclagens.
 - **IA:** `@google/genai`, chamado **somente no servidor**, com modelo principal e modelo reserva configuráveis, novas tentativas em erros temporários e geração de ilustrações didáticas sem texto.
+- **Busca de referências e imagens:** API Firecrawl (`server/firecrawlService.ts`), chamada só no servidor. Até 3 resultados por busca, classificados como fonte oficial/legislação, instituição educacional ou referência educacional. Resultados ficam em cache por 24 h no banco e cada usuário tem limite de buscas por hora e por dia (menor na demo).
 
 ### Decisões de projeto
 
 - **A chave da IA nunca vai para o navegador.** Toda chamada ao Gemini passa pelo servidor.
 - **A IA recebe um resumo anônimo do perfil** (`buildAnonymizedStudentBrief` em `server/aiEngine.ts`): código ou iniciais do estudante, ano/série, potencialidades, interesses, barreiras e estratégias. Nunca o nome completo.
+- **A busca na web não recebe dados do estudante:** antes de ir ao Firecrawl, o tema é limpo de nomes, CPF, e-mail, telefone, datas e termos de diagnóstico (CID, laudo etc.), e tentativas de injeção de instruções são bloqueadas. Só são aceitos links e imagens de domínios permitidos.
 - **IA externa desligada por padrão para dados reais:** cada escola tem o campo `ai_external_enabled`, que nasce `0`. A geração com IA só acontece depois que a escola autoriza. Isso é coberto por teste em `tests/permissions.test.ts`.
 - **Permissões checadas no servidor** em cada rota e no download de anexos. Ao encerrar um vínculo, o acesso é bloqueado na hora.
 - **Demo pública isolada:** na Vercel (`api/index.ts`), só as rotas `/api/demo/*` ficam abertas. Contas reais ficam bloqueadas e a geração por IA tem limite por visitante e por hora.
@@ -129,6 +163,7 @@ npm run dev               # http://localhost:3000
 | Variável | Obrigatória | Para que serve |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | Para usar a IA | Chave da API Gemini ([Google AI Studio](https://aistudio.google.com/)). Sem ela, a demo funciona com os exemplos prontos. |
+| `FIRECRAWL_API_KEY` | Para buscar referências e imagens | Chave da API [Firecrawl](https://www.firecrawl.dev/). Sem ela, a geração funciona sem referências externas. Na Vercel, os nomes `gemini` e `firecrawl` também são aceitos. |
 | `GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL` | Não | Troca o modelo principal e o reserva sem mexer no código |
 | `APP_URL` | Não | URL pública usada nos links de convite e de recuperação de senha |
 | `STORAGE_ROOT` | Não | Pasta do banco e dos anexos (padrão: `./storage`) |
@@ -157,7 +192,9 @@ Os testes rodam num banco SQLite temporário (nunca tocam em `storage/`) e cobre
 | --- | --- |
 | `tests/permissions.test.ts` | Professora só acessa estudante com vínculo ativo; vínculo revogado ou saída da escola bloqueiam na hora; área individual é privada; IA externa nasce desligada |
 | `tests/public-demo.test.ts` | A demo pública bloqueia rotas reais (login, cadastro, admin, estudantes); cada visitante tem sessão isolada; a IA tem proteções de chave ausente e tamanho de entrada |
-| `tests/activity-safety.test.ts` | Os cartões da folha do estudante nunca mostram a resposta (quantidades, número correspondente, total) |
+| `tests/activity-safety.test.ts` | Os cartões e os itens da folha do estudante nunca mostram a resposta (quantidades, número correspondente, total, pares já ligados); foto de banco de imagens só entra se mostra o que o exercício pede |
+| `tests/demo-documents.test.ts` | Estudo de Caso, PAEE e PEI gerados na demo saem preenchidos no modelo oficial (identificação, elegibilidade, nível de apoio); dado factual sem fonte fica pendente e a IA só sugere campos narrativos |
+| `tests/web-references.test.ts` | Referências da internet compatíveis com a etapa do estudante; página de banco de imagens não conta como referência |
 | `tests/auth.test.ts` | Senhas com `scrypt` e salt único; contas pendentes, bloqueadas ou com contrato vencido não entram |
 
 O GitHub Actions roda checagem de tipos e testes a cada push (veja `.github/workflows/ci.yml`).
@@ -167,9 +204,15 @@ O GitHub Actions roda checagem de tipos e testes a cada push (veja `.github/work
 | Caminho | Responsabilidade |
 | --- | --- |
 | `src/App.tsx`, `src/components/` | Interface e fluxos pedagógicos |
-| `server/routes.ts` | API: estudantes, documentos, atividades, escolas, transferências, demo |
+| `src/components/HomeDashboard.tsx` | Painel inicial: ferramentas, modelos e itens recentes |
+| `src/components/HelpCenterView.tsx`, `FieldHelpTip.tsx` | Central de ajuda com passo a passo e dicas em cada campo |
+| `server/routes.ts` | API: estudantes, documentos, atividades, ajustes rápidos, referências, escolas, transferências, demo |
 | `server/aiEngine.ts` | Prompts, chamadas ao Gemini, modelo reserva e ilustrações |
+| `server/officialDocumentFields.ts` | Campos dos modelos oficiais (ANEXO II, III e IV) e de onde vem cada um: versão anterior, outro documento do estudante, fontes ou perfil |
+| `server/activitySafety.ts` | Proteções da folha do estudante: sem resposta nos cartões e itens, imagem coerente com o exercício |
+| `server/firecrawlService.ts` | Busca de referências e imagens, limpeza do tema, domínios permitidos, cache e limites |
 | `server/docEngine.ts` | Extração e preenchimento de DOCX/XLSX/PDF e exportação |
+| `server/sampleTemplates.ts`, `public/assets/aistudio/` | Modelos oficiais de Estudo de Caso, PAEE e PEI |
 | `server/auth.ts`, `server/db.ts` | Sessões, senhas, permissões e esquema do banco |
 | `server/demo.ts` | Cenários fictícios e sessões isoladas da demonstração |
 | `server.ts` | Servidor completo (local / produção) |
@@ -182,6 +225,7 @@ O GitHub Actions roda checagem de tipos e testes a cada push (veja `.github/work
 - **09/11/2026:** documentação do agente publicada em [ElizabethCOliveira/ApoIA](https://github.com/ElizabethCOliveira/ApoIA).
 - **23/11/2026:** durante o Hack Brasil, o time começa o **ApoIA.Edu**, uma plataforma nova escrita do zero com apoio de ferramentas de IA para geração de código, e publica o código neste repositório no mesmo dia.
 - **24–30/11/2026:** melhorias do time (testes, CI, documentação e ajustes), registradas nos commits.
+- **28/11/2026:** nova versão com busca de referências e imagens (Firecrawl), escolha do estilo de imagem, ajustes rápidos nas atividades, painel inicial, central de ajuda e modelos oficiais de PEI, PAEE e Estudo de Caso a partir dos [documentos da PNEEI](https://www.gov.br/mec/pt-br/pneei/documentos).
 
 Nenhum código anterior ao evento foi copiado para este repositório. O agente do Copilot não tem código-fonte: ele é configurado na própria plataforma da Microsoft.
 
