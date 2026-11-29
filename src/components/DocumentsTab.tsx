@@ -376,7 +376,7 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
       fd.append('docCategory', genType);
       fd.append('title', wizTplTitle.trim() || wizTplFile.name);
       fd.append('subject', genType === 'pei' ? genSubject : '');
-      fd.append('bimester', genType === 'pei' ? genBimester : '');
+      fd.append('bimester', genType !== 'estudo_de_caso' ? genBimester : '');
       fd.append('schoolYear', genSchoolYear);
       fd.append('file', wizTplFile);
       if (isDemo) fd.append('studentId', student.id);
@@ -420,7 +420,7 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
           : `${SOURCE_KIND_LABELS[wizSrcKind]} · ${student.displayName}`);
       fd.append('title', defaultTitle);
       fd.append('subject', genType === 'pei' ? genSubject : '');
-      fd.append('bimester', genType === 'pei' ? genBimester : '');
+      fd.append('bimester', genType !== 'estudo_de_caso' ? genBimester : '');
       fd.append('schoolYear', genSchoolYear);
       fd.append('manualText', wizSrcText.trim());
       if (wizSrcFile) fd.append('file', wizSrcFile);
@@ -443,6 +443,32 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
     } finally {
       setWizUploading(false);
     }
+  };
+
+  // Teste guiado (demo): escolhe o modelo oficial, o currículo do bimestre e a escuta do estudante,
+  // para o jurado só avançar as etapas e gerar.
+  const guidedCurriculum = React.useMemo(() => {
+    const curricula = selectableContentSources.filter((s) => s.sourceKind === 'fonte_curricular');
+    return [...curricula].sort((a, b) => (b.informedDate || '').localeCompare(a.informedDate || ''))[0] || null;
+  }, [selectableContentSources]);
+
+  const applyGuidedExample = () => {
+    setError('');
+    setGenTemplateOrigin('site_builtin');
+    setGenBuiltInKey(defaultBuiltInKeyForDocType(genType));
+    setGenUseAi(aiExternalEnabled);
+    const listening = selectableContentSources.filter((s) => s.sourceKind === 'resposta_forms');
+    const ids = listening.map((s) => s.id);
+    if (genType !== 'estudo_de_caso' && guidedCurriculum) {
+      ids.push(guidedCurriculum.id);
+      if (guidedCurriculum.bimester) setGenBimester(guidedCurriculum.bimester);
+      if (genType === 'pei' && guidedCurriculum.subject) setGenSubject(guidedCurriculum.subject);
+    }
+    setGenSourceIds(ids);
+    const parts = ['modelo oficial'];
+    if (listening.length) parts.push('escuta da família e da equipe');
+    if (genType !== 'estudo_de_caso' && guidedCurriculum) parts.push(`currículo (${guidedCurriculum.subject} · ${guidedCurriculum.bimester})`);
+    setWizStepMessage(`Dados de exemplo aplicados: ${parts.join(', ')}. Avance até a Etapa 4 e clique em gerar.`);
   };
 
   const handleGenerateDoc = async (e: React.FormEvent) => {
@@ -470,7 +496,7 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
             builtInTemplateKey: effectiveBuiltInTemplateKey || undefined,
             sourceIds: genSourceIds,
             subject: genType === 'pei' ? genSubject : '',
-            bimester: genType === 'pei' ? genBimester : '',
+            bimester: genType !== 'estudo_de_caso' ? genBimester : '',
             schoolYear: genSchoolYear,
             revisionInstruction: panelMode === 'revise' ? genRevisionNote : undefined,
             previousVersionId: panelMode === 'revise' ? genPrevDocId : null,
@@ -983,6 +1009,36 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
             </ol>
           </nav>
 
+          {isDemo && panelMode === 'elaborate' && (
+            <section
+              aria-label="Teste guiado com dados fictícios"
+              className="p-4 rounded-xl border-2 border-[#1558B0]/40 bg-[#F2F7FF] space-y-3"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h4 className="font-display text-sm font-bold text-[#0B1E3B]">Teste guiado · dados fictícios</h4>
+                  <p className="text-xs text-slate-700 mt-0.5">
+                    Este estudante já tem escuta da família, relatos da equipe e o currículo do 2º bimestre cadastrados. Nenhum dado é real.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={applyGuidedExample}
+                  className="px-3 py-2 rounded-lg bg-[#1558B0] text-white text-xs font-bold hover:bg-[#0B1E3B] cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  Preencher com dados de exemplo
+                </button>
+              </div>
+              <ol className="list-decimal pl-5 text-xs text-slate-700 space-y-0.5">
+                <li>Clique em <strong>Preencher com dados de exemplo</strong>.</li>
+                <li>Avance as etapas: o modelo oficial e as fontes já estarão marcados.</li>
+                <li>Na Etapa 4, gere a minuta e confira de onde veio cada campo.</li>
+                <li>Sugestão de ordem: Estudo de Caso → PAEE → PEI. Cada documento aproveita o anterior.</li>
+              </ol>
+            </section>
+          )}
+
           {wizStepMessage && (
             <div
               role="status"
@@ -1063,6 +1119,9 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
                         className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"
                       />
                     </div>
+                  </>
+                )}
+                {genType !== 'estudo_de_caso' && (
                     <div>
                       <label className="block text-xs font-semibold text-[#0B1E3B] mb-1">Bimestre</label>
                       <select
@@ -1076,6 +1135,9 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
                         <option>4º Bimestre</option>
                       </select>
                     </div>
+                )}
+                {genType === 'pei' && (
+                  <>
                     <div>
                       <label className="block text-xs font-semibold text-[#0B1E3B] mb-1">Currículo de referência</label>
                       <input
@@ -1783,8 +1845,11 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
               </button>
             )}
 
+            {/* keys distintas: sem elas o React reaproveita o mesmo <button> e, no clique que leva à
+                Etapa 4, ele já vira type="submit" e envia o formulário, pulando a revisão. */}
             {genStep < 4 ? (
               <button
+                key="wizard-next"
                 type="button"
                 disabled={wizUploading}
                 onClick={() => {
@@ -1809,6 +1874,7 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
               </button>
             ) : (
               <button
+                key="wizard-submit"
                 type="submit"
                 disabled={busy}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#2B7DE9] hover:bg-[#1D6AD4] text-white font-display text-sm font-bold min-h-[48px] shadow-sm disabled:opacity-60 cursor-pointer"

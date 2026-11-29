@@ -69,3 +69,69 @@ export function alignImagePromptWithItems(imagePrompt: string, items: string[]):
     `(Portuguese worksheet items), each group clearly separated and countable, and nothing else: ${concrete.join('; ')}`
   );
 }
+
+// Enunciados de contagem: a quantidade tem que vir da imagem, não do texto do item.
+const COUNTING_INSTRUCTION = /\b(cont[ea]|contar|contagem|quant[oa]s|quantidade|grupo com \d+)/i;
+
+export function isCountingExercise(instruction: string, title = ''): boolean {
+  return COUNTING_INSTRUCTION.test(`${title} ${instruction}`);
+}
+
+/**
+ * Num exercício de contagem, "( ) 4 TUCANOS" ou "3 CAPIVARAS ⟶ ____" já dizem a resposta.
+ * Tira a quantidade do começo do item (e depois de um "( )" inicial); a lista de OPÇÕES fica igual.
+ * Caso real observado na demo em 28/11/2026: "MARQUE O GRUPO COM 4 ANIMAIS" com "( ) 4 TUCANOS".
+ */
+export function stripCountsFromCountingItems(items: string[], instruction: string, title = ''): string[] {
+  if (!isCountingExercise(instruction, title)) return items;
+  return items.map((it) => {
+    const text = String(it);
+    if (/^\s*OPÇÕES:/i.test(text)) return text;
+    const m = text.match(/^(\s*(?:\(\s*\)|\[\s*\])?\s*)(\d+\s*(?:x|×|-|–|:|\.)?\s+)(\S.*)$/i);
+    return m ? `${m[1]}${m[3]}`.replace(/\s{2,}/g, ' ') : text;
+  });
+}
+
+const STOPWORDS = new Set(
+  (
+    'a o as os de da do das dos e em no na nos nas um uma com para por que the of and in on with ' +
+    'photo foto imagem image free gratis gratuita gratuitas numero ligue ligar marque marcar grupo quadro cada ' +
+    'correspondente observe escreva circule pinte conte contar atividade exercicio'
+  ).split(' ')
+);
+
+function keywords(text: string): Set<string> {
+  return new Set(
+    String(text || '')
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3 && !STOPWORDS.has(w) && !/^\d+$/.test(w))
+      .map((w) => w.replace(/s$/, ''))
+  );
+}
+
+/**
+ * Foto de banco de imagens só entra num exercício quando mostra o que o exercício pede.
+ * - nunca em exercício de contagem (uma foto não tem as quantidades certas);
+ * - nunca imagem marcada como gerada por IA no banco;
+ * - precisa ter pelo menos uma palavra em comum com o exercício (título, enunciado, itens, cartões).
+ * Caso real: "ligue 1 arara, 3 capivaras, 5 tartarugas" recebeu um tucano de desenho com o número 1.
+ */
+export function isBankImageRelevant(
+  image: { title?: string; altText?: string; pageUrl?: string },
+  exercise: { title?: string; instruction?: string; items?: string[]; cardLabels?: string[] }
+): boolean {
+  // Vale a descrição da própria imagem. O título costuma ser o da página de busca
+  // ("26.428 Imagens gratuitas de Números Animados") e não diz o que a foto mostra.
+  const imageText = image.altText || '';
+  if (/\/videos?\//i.test(image.pageUrl || '')) return false;
+  if (/\b(ai|ia)\s*gerad|gerad[oa]\s*(por|com)\s*ia|ai[\s-]?generated/i.test(`${image.title || ''} ${imageText}`)) return false;
+  if (isCountingExercise(exercise.instruction || '', exercise.title || '')) return false;
+  const exerciseWords = keywords(
+    [exercise.title, exercise.instruction, ...(exercise.items || []), ...(exercise.cardLabels || [])].join(' ')
+  );
+  for (const w of keywords(imageText)) if (exerciseWords.has(w)) return true;
+  return false;
+}

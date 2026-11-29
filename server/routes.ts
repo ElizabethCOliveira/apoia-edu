@@ -28,6 +28,7 @@ import {
   refineActivityContent,
   regenerateSingleExerciseImage,
 } from './aiEngine.ts';
+import { isBankImageRelevant } from './activitySafety.ts';
 import { db, GENERATED_DIR, newId, safeResolveStoragePath, UPLOADS_DIR } from './db.ts';
 import {
   canDemoAccessStudent,
@@ -2457,6 +2458,10 @@ export function registerApiRoutes(app: Express): void {
         useAi,
         isDemo: false,
         confirmedCurriculum,
+        priorDocuments: (db.prepare(`SELECT * FROM documents WHERE student_id = ?`).all(req.params.studentId) as any[]).map(
+          rowToDocument
+        ),
+        officialLayout: !templateSource,
       });
 
       let versionNumber = 1;
@@ -2485,7 +2490,37 @@ export function registerApiRoutes(app: Express): void {
           }
         }
         if (tplBuf) {
-          if (effectiveTemplateSource.fileExt === 'docx') {
+          if (effectiveTemplateSource.fileExt === 'docx' && builtInBuffer) {
+            // Modelo oficial do site: monta o ANEXO II/III/IV direto dos campos oficiais da minuta.
+            const officialBuf = await buildOfficialDocxFromPedagogicalDocument(
+              {
+                docType,
+                subject,
+                bimester,
+                title: '',
+                authorName: req.user!.name,
+                content: payload,
+              } as PedagogicalDocument,
+              studentObj
+            );
+            outputFileExt = 'docx';
+            outputFileName = `${newId('out')}.docx`;
+            fs.writeFileSync(safeResolveStoragePath(GENERATED_DIR, outputFileName), officialBuf);
+            const filledCount = payload.fields.filter((f) => f.status === 'preenchido').length;
+            const pendingCount = payload.fields.filter((f) => f.status === 'pendente').length;
+            payload.comparisonReport = {
+              originalFormat: 'DOCX',
+              outputGenerated: true,
+              preservedPrefilledCount: 0,
+              preservedFormulasCount: 0,
+              preservedMergesCount: 0,
+              preservedTablesOrSheetsCount: 0,
+              filledFieldsCount: filledCount,
+              pendingFieldsCount: pendingCount,
+              visualInspectionNote: 'Documento montado no modelo oficial do site a partir dos campos revisáveis da minuta.',
+              details: [`${filledCount} campos preenchidos e ${pendingCount} pendentes no modelo oficial.`],
+            };
+          } else if (effectiveTemplateSource.fileExt === 'docx') {
             const filled = await fillDocxTemplate({
               templateBuffer: tplBuf,
               docType,
@@ -2627,6 +2662,18 @@ export function registerApiRoutes(app: Express): void {
             }
           }
         }
+      } else if (
+        !doc.template_source_id &&
+        outputFilePath &&
+        !String(outputFilePath).startsWith('upload:') &&
+        doc.output_file_ext === 'docx'
+      ) {
+        // Documento no modelo oficial do site: refaz o DOCX com os campos revisados na tela.
+        const officialBuf = await buildOfficialDocxFromPedagogicalDocument(
+          { ...rowToDocument(doc), content: newContent },
+          rowToStudent(perm.student)
+        );
+        fs.writeFileSync(safeResolveStoragePath(GENERATED_DIR, outputFilePath), officialBuf);
       }
 
       db.prepare(
@@ -2866,6 +2913,7 @@ export function registerApiRoutes(app: Express): void {
           userKey: `user:${req.user!.id}`,
           isDemo: false,
           redactTokens: [studentObj.displayName, studentObj.codeOrInitials],
+          gradeLevel: studentObj.gradeLevel,
           bypassCache: true,
         });
         if (refLookup.ok) {
@@ -3068,7 +3116,16 @@ export function registerApiRoutes(app: Express): void {
               redactTokens: [studentObj.displayName, studentObj.codeOrInitials],
             });
             const picked = imgLookup.ok
-              ? imgLookup.images.find((cand) => cand.imageUrl !== target.visualAidSpec?.imageUrl) || null
+              ? imgLookup.images.find(
+                  (cand) =>
+                    cand.imageUrl !== target.visualAidSpec?.imageUrl &&
+                    isBankImageRelevant(cand, {
+                      title: target.title,
+                      instruction: customScene || target.instruction,
+                      items: customScene ? [] : target.items,
+                      cardLabels: customScene ? [] : (target.visualAidSpec?.cards || []).map((c) => c.label),
+                    })
+                ) || null
               : null;
             if (picked) {
               const dt = new Date(picked.consultedAt).toLocaleDateString('pt-BR');
@@ -3082,33 +3139,11 @@ export function registerApiRoutes(app: Express): void {
                 imagePrompt: scene,
                 sourceCitation: `Banco de imagens ${picked.sourceName} (consultado em ${dt})`,
                 sourcePageUrl: picked.pageUrl,
-                altText: String(b.altText || picked.altText || target.title),
+                altText: String(b.altText || `Fotografia (${picked.sourceName}): ${picked.altText}`),
                 imageStyleUsed: style,
                 imageGenerationNotice: undefined,
               };
-              const existingRefs = actObj.content.webReferences || [];
-              if (!existingRefs.some((r) => r.url === picked.pageUrl)) {
-                let bankDomain = 'pexels.com';
-                try {
-                  bankDomain = new URL(picked.pageUrl).hostname.replace(/^www\./i, '');
-                } catch {
-                  bankDomain = 'pexels.com';
-                }
-                actObj.content.webReferences = [
-                  ...existingRefs,
-                  {
-                    title: `${picked.title} (Imagem · ${picked.sourceName})`,
-                    url: picked.pageUrl,
-                    consultedAt: picked.consultedAt,
-                    snippet: picked.altText,
-                    domain: bankDomain,
-                    sourceCategory:
-                      picked.sourceName === 'CK-12' || picked.sourceName === 'Wikimedia Commons'
-                        ? 'instituicao_educacional'
-                        : 'referencia_educacional',
-                  },
-                ];
-              }
+              // O crédito da foto fica embaixo da imagem; não vira referência educacional.
               appliedFromBank = true;
               imageSummary = `Nova imagem real (${picked.sourceName}) aplicada ao exercício.`;
             }
@@ -3854,6 +3889,7 @@ export function registerApiRoutes(app: Express): void {
           userKey: `demo:${state.sessionId}`,
           isDemo: true,
           redactTokens: [student.displayName, student.codeOrInitials],
+          gradeLevel: student.gradeLevel,
           bypassCache: true,
         });
         if (refLookup.ok) {
@@ -4033,7 +4069,16 @@ export function registerApiRoutes(app: Express): void {
               redactTokens: [student.displayName, student.codeOrInitials],
             });
             const picked = imgLookup.ok
-              ? imgLookup.images.find((cand) => cand.imageUrl !== target.visualAidSpec?.imageUrl) || null
+              ? imgLookup.images.find(
+                  (cand) =>
+                    cand.imageUrl !== target.visualAidSpec?.imageUrl &&
+                    isBankImageRelevant(cand, {
+                      title: target.title,
+                      instruction: customScene || target.instruction,
+                      items: customScene ? [] : target.items,
+                      cardLabels: customScene ? [] : (target.visualAidSpec?.cards || []).map((c) => c.label),
+                    })
+                ) || null
               : null;
             if (picked) {
               const dt = new Date(picked.consultedAt).toLocaleDateString('pt-BR');
@@ -4047,33 +4092,11 @@ export function registerApiRoutes(app: Express): void {
                 imagePrompt: scene,
                 sourceCitation: `Banco de imagens ${picked.sourceName} (consultado em ${dt})`,
                 sourcePageUrl: picked.pageUrl,
-                altText: String(b.altText || picked.altText || target.title),
+                altText: String(b.altText || `Fotografia (${picked.sourceName}): ${picked.altText}`),
                 imageStyleUsed: style,
                 imageGenerationNotice: undefined,
               };
-              const existingRefs = act.content.webReferences || [];
-              if (!existingRefs.some((r) => r.url === picked.pageUrl)) {
-                let bankDomain = 'pexels.com';
-                try {
-                  bankDomain = new URL(picked.pageUrl).hostname.replace(/^www\./i, '');
-                } catch {
-                  bankDomain = 'pexels.com';
-                }
-                act.content.webReferences = [
-                  ...existingRefs,
-                  {
-                    title: `${picked.title} (Imagem · ${picked.sourceName})`,
-                    url: picked.pageUrl,
-                    consultedAt: picked.consultedAt,
-                    snippet: picked.altText,
-                    domain: bankDomain,
-                    sourceCategory:
-                      picked.sourceName === 'CK-12' || picked.sourceName === 'Wikimedia Commons'
-                        ? 'instituicao_educacional'
-                        : 'referencia_educacional',
-                  },
-                ];
-              }
+              // O crédito da foto fica embaixo da imagem; não vira referência educacional.
               appliedFromBank = true;
               imageSummary = `Nova imagem real (${picked.sourceName}) aplicada ao exercício.`;
             }
@@ -4476,9 +4499,12 @@ export function registerApiRoutes(app: Express): void {
         schoolYear: String(b.schoolYear || '2026'),
         revisionInstruction: b.revisionInstruction ? String(b.revisionInstruction) : undefined,
         periodApplications,
-        useAi: false,
+        // A demo respeita a opção "Usar inteligência artificial" da tela (com limite por visitante em api/index.ts).
+        useAi: Boolean(b.useAi === true && state.aiExternalEnabled),
         isDemo: true,
         confirmedCurriculum: String(b.confirmedCurriculum || ''),
+        priorDocuments: state.documents.filter((d) => d.studentId === student.id),
+        officialLayout: !templateSource,
       });
 
       const now = new Date().toISOString();
@@ -4516,7 +4542,7 @@ export function registerApiRoutes(app: Express): void {
         updatedAt: now,
       };
       state.documents.unshift(newDoc);
-      res.status(201).json({ document: newDoc, aiUsed: false, aiGateNotice: null });
+      res.status(201).json({ document: newDoc, aiUsed: false, aiGateNotice: res.locals.aiFallbackNotice || null });
     } catch (err: any) {
       res.status(500).json({ error: err?.message || 'Erro ao gerar minuta na demonstração.' });
     }

@@ -44,6 +44,7 @@ import type {
 import { exportActivityToA4Jpegs } from '../utils/a4CanvasExport';
 import { ActivityVisualAid } from './ActivityVisualAid';
 import { FieldHelpTip } from './FieldHelpTip';
+import { GenerationProgress } from './GenerationProgress';
 
 interface ActivitiesTabProps {
   student: Student;
@@ -1365,6 +1366,9 @@ export const ActivitiesTab: React.FC<ActivitiesTabProps> = ({
               </button>
             )}
           </div>
+          {busy && useAi && (
+            <GenerationProgress withImages={kind === 'atividade' && imageStyle !== 'sem_imagens'} />
+          )}
         </section>
       )}
 

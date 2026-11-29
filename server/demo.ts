@@ -219,7 +219,16 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
       mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       fileExt: 'docx',
       extractedText:
-        'Relato da família: Sofia reconhece animais em livros ilustrados e gosta de músicas.\nRelato da equipe AEE: Responde muito melhor quando os enunciados e cartões estão em CAIXA ALTA com letras grandes.',
+        [
+          'Relato do estudante: Sofia aponta o cartão de MÚSICA e o de ANIMAIS quando perguntam do que mais gosta na escola.',
+          'Pedido de ajuda: Puxa a manga da professora e aponta para a atividade.',
+          'Relato da equipe AEE: Responde muito melhor quando os enunciados e cartões estão em CAIXA ALTA com letras grandes.',
+          'Relação com a turma: Participa das rodas de cantiga e gosta de brincar com duas colegas.',
+          'Opinião da família: A família gosta da escola e percebe que Sofia vai contente para a aula.',
+          'Relato da família: Sofia reconhece animais em livros ilustrados e gosta de músicas.',
+          'Expectativas da família: Que Sofia aprenda a ler o próprio nome e palavras do dia a dia.',
+          'Quatro operações: Conta até 5 com objetos concretos e apoio do adulto.',
+        ].join('\n'),
       parsedStructure: null,
       isEditableTemplate: false,
       createdAt: now,
@@ -250,6 +259,174 @@ function buildInitialDemoState(sessionId: string): DemoSessionState {
       createdAt: now,
     },
   ];
+
+  // ==================== TESTE GUIADO: FONTES FICTÍCIAS DE CADA ESTUDANTE ====================
+  // Todos os dados abaixo são fictícios. Cada estudante recebe a escuta (Forms) usada no Estudo de Caso
+  // e o currículo do 2º bimestre, que o PAEE e o PEI exigem. Assim o teste guiado gera os três
+  // documentos sem que o jurado precise enviar arquivos.
+  const guidedSource = (p: {
+    id: string;
+    student: Student;
+    kind: 'resposta_forms' | 'fonte_curricular';
+    title: string;
+    subject?: string;
+    bimester?: string;
+    author: string;
+    date: string;
+    filename: string;
+    text: string;
+  }): SourceRecord => ({
+    id: p.id,
+    studentId: p.student.id,
+    workspaceId: wsId,
+    uploadedByUserId: 'demo_user',
+    sourceKind: p.kind,
+    docCategory: p.kind === 'fonte_curricular' ? 'curriculo' : 'estudo_de_caso',
+    title: p.title,
+    subject: p.subject || 'Geral',
+    schoolYear: '2026',
+    bimester: p.bimester || '1º Bimestre',
+    authorName: p.author,
+    informedDate: p.date,
+    versionNumber: 1,
+    status: 'ativo',
+    supersedesSourceId: null,
+    originalFilename: p.filename,
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    fileExt: 'docx',
+    extractedText: p.text,
+    parsedStructure: null,
+    isEditableTemplate: false,
+    createdAt: now,
+  });
+
+  sources.push(
+    // ---- Sofia R. · 2º Ano · Língua Portuguesa
+    guidedSource({
+      id: 'demo_src_curriculo_sofia_2bim',
+      student: sofia,
+      kind: 'fonte_curricular',
+      title: 'Currículo Paulista — Língua Portuguesa 2º Ano · 2º Bimestre (Exemplo fictício)',
+      subject: 'Língua Portuguesa',
+      bimester: '2º Bimestre',
+      author: 'Referencial Curricular',
+      date: '2026-04-20',
+      filename: 'Curriculo_LP_2Ano_2Bim_Exemplo.docx',
+      text: [
+        '(EF02LP04) Ler e escrever corretamente palavras com sílabas CV, V, CVC e CCV, identificando que existem vogais em todas as sílabas.',
+        '(EF12LP01) Ler palavras novas com precisão na decodificação; no caso de palavras de uso frequente, ler globalmente, por memorização.',
+        'Conteúdos do bimestre: leitura de palavras estáveis com sílabas simples (CV e V); nomes de animais e objetos do cotidiano; associação imagem-palavra em caixa alta; cantigas e parlendas para consciência silábica.',
+      ].join('\n'),
+    }),
+    // ---- Clara V. · 5º Ano · Ciências
+    guidedSource({
+      id: 'demo_src_forms_clara',
+      student: clara,
+      kind: 'resposta_forms',
+      title: 'Forms Institucional — Escuta Família e AEE · Clara V. (Exemplo fictício)',
+      author: 'Prof.ª Mariana Costa (AEE)',
+      date: '2026-02-18',
+      filename: 'Forms_Estudo_Caso_Clara_Exemplo.docx',
+      text: [
+        'Relato do estudante: Clara diz que gosta da escola por causa das amigas e da hora da leitura em dupla.',
+        'Pedido de ajuda: Levanta a mão e pede para a professora ler o enunciado de novo quando o texto é longo.',
+        'Relato da equipe escolar: Participa bem em trabalhos em dupla e se perde em textos longos sem imagens de apoio.',
+        'Relação com a turma: É acolhida pelas colegas e gosta de ajudar na organização dos materiais.',
+        'Opinião da família: A família está satisfeita com a escola e acompanha as tarefas em casa.',
+        'Relato da família: Lê histórias ilustradas com a mãe e entende melhor quando há desenhos explicando o assunto.',
+        'Expectativas da família: Que Clara ganhe autonomia na leitura e consiga estudar sozinha para as provas.',
+        'Quatro operações: Resolve adição e subtração com material concreto; multiplicação com apoio de tabela.',
+      ].join('\n'),
+    }),
+    guidedSource({
+      id: 'demo_src_curriculo_clara_2bim',
+      student: clara,
+      kind: 'fonte_curricular',
+      title: 'Currículo Paulista — Ciências 5º Ano · 2º Bimestre (Exemplo fictício)',
+      subject: 'Ciências',
+      bimester: '2º Bimestre',
+      author: 'Referencial Curricular',
+      date: '2026-04-20',
+      filename: 'Curriculo_Ciencias_5Ano_2Bim_Exemplo.docx',
+      text: [
+        '(EF05CI06) Selecionar argumentos que justifiquem por que os sistemas digestório e respiratório são considerados corresponsáveis pelo processo de nutrição do organismo.',
+        '(EF05CI08) Organizar um cardápio equilibrado com base nas características dos grupos alimentares e nas necessidades individuais.',
+        'Conteúdos do bimestre: caminho do alimento no corpo; respiração e nutrição; grupos alimentares; montagem de um prato equilibrado com imagens de alimentos reais.',
+      ].join('\n'),
+    }),
+    // ---- Lucas M. · 6º Ano · Matemática
+    guidedSource({
+      id: 'demo_src_forms_lucas',
+      student: lucas,
+      kind: 'resposta_forms',
+      title: 'Forms Institucional — Escuta Família e AEE · Lucas M. (Exemplo fictício)',
+      author: 'Prof.ª Mariana Costa (AEE)',
+      date: '2026-02-18',
+      filename: 'Forms_Estudo_Caso_Lucas_Exemplo.docx',
+      text: [
+        'Relato do estudante: Lucas gosta de Matemática e de robótica, mas quer participar das aulas práticas no laboratório como os colegas.',
+        'Pedido de ajuda: Pede ajuda com tranquilidade quando a bancada ou o material está fora do alcance.',
+        'Relato da equipe escolar: Acompanha o conteúdo integralmente; a barreira é o acesso físico às bancadas e aos espaços externos.',
+        'Relação com a turma: É referência para os colegas nos trabalhos em grupo e lidera debates.',
+        'Opinião da família: A família elogia o acolhimento e pede atenção às rotas acessíveis em passeios.',
+        'Relato da família: Em casa usa o computador com autonomia e estuda sozinho.',
+        'Expectativas da família: Que Lucas participe de olimpíadas de Matemática e de todas as atividades de campo.',
+        'Quatro operações: Domina as quatro operações e resolve problemas com várias etapas.',
+      ].join('\n'),
+    }),
+    guidedSource({
+      id: 'demo_src_curriculo_lucas_2bim',
+      student: lucas,
+      kind: 'fonte_curricular',
+      title: 'Currículo Paulista — Matemática 6º Ano · 2º Bimestre (Exemplo fictício)',
+      subject: 'Matemática',
+      bimester: '2º Bimestre',
+      author: 'Referencial Curricular',
+      date: '2026-04-20',
+      filename: 'Curriculo_Mat_6Ano_2Bim_Exemplo.docx',
+      text: [
+        '(EF06MA07) Compreender, comparar e ordenar frações associadas às ideias de partes de inteiros e resultado de divisão.',
+        '(EF06MA08) Reconhecer que os números racionais positivos podem ser expressos nas formas fracionária e decimal e relacionar essas representações.',
+        'Conteúdos do bimestre: frações como parte do inteiro; comparação e ordenação de frações; frações e números decimais; problemas com receitas e medidas.',
+      ].join('\n'),
+    }),
+    // ---- Miguel T. · 3º Ano · Matemática
+    guidedSource({
+      id: 'demo_src_forms_miguel',
+      student: miguel,
+      kind: 'resposta_forms',
+      title: 'Forms Institucional — Escuta Família e AEE · Miguel T. (Exemplo fictício)',
+      author: 'Prof.ª Mariana Costa (AEE)',
+      date: '2026-02-18',
+      filename: 'Forms_Estudo_Caso_Miguel_Exemplo.docx',
+      text: [
+        'Relato do estudante: Miguel escolhe o cartão de BLOCOS na prancha quando quer brincar e o cartão de PAUSA quando precisa sair.',
+        'Pedido de ajuda: Entrega o cartão AJUDA para a professora ou a puxa pela mão até a atividade.',
+        'Relato da equipe escolar: Fica mais tranquilo com rotina visual na mesa e sala com menos barulho.',
+        'Relação com a turma: Brinca ao lado dos colegas nos jogos de encaixe e aceita a aproximação de um colega por vez.',
+        'Opinião da família: A família confia na equipe e pede que a rotina visual de casa seja a mesma da escola.',
+        'Relato da família: Em casa organiza blocos por cor e forma e se acalma com o fone abafador.',
+        'Expectativas da família: Que Miguel amplie a comunicação com a prancha e participe mais das atividades em grupo.',
+        'Quatro operações: Faz correspondência um a um até 5 com peças concretas; ainda não realiza operações.',
+      ].join('\n'),
+    }),
+    guidedSource({
+      id: 'demo_src_curriculo_miguel_2bim',
+      student: miguel,
+      kind: 'fonte_curricular',
+      title: 'Currículo Paulista — Matemática 3º Ano · 2º Bimestre (Exemplo fictício)',
+      subject: 'Matemática',
+      bimester: '2º Bimestre',
+      author: 'Referencial Curricular',
+      date: '2026-04-20',
+      filename: 'Curriculo_Mat_3Ano_2Bim_Exemplo.docx',
+      text: [
+        '(EF03MA16) Reconhecer figuras congruentes, usando sobreposição e desenhos em malhas quadriculadas ou triangulares.',
+        '(EF03MA02) Identificar características do sistema de numeração decimal, utilizando a composição e a decomposição de número natural.',
+        'Conteúdos do bimestre: sobreposição de figuras iguais com peças concretas; contagem e agrupamento até 10; sequência de tarefas com rotina visual (PRIMEIRO → DEPOIS → FIM).',
+      ].join('\n'),
+    })
+  );
 
   // ==================== HELPERS MODELO OFICIAL ANEXO III (PAEE) E ANEXO IV (PEI) ====================
   const f = (
