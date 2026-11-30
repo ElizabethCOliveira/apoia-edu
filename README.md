@@ -7,7 +7,7 @@ O ApoIA.Edu ajuda professores e escolas a elaborar o Estudo de Caso, o PAEE e o 
 | | |
 | --- | --- |
 | **Demo** | [apoia-edu.vercel.app](https://apoia-edu.vercel.app/) (sem cadastro, só dados fictícios) |
-| **Vídeo do pitch** | [youtu.be/E_XTv19NHMk](https://youtu.be/E_XTv19NHMk) (legendado) |
+| **Vídeo do pitch** | [youtu.be/q7rVox1Y7A4](https://youtu.be/q7rVox1Y7A4) (legendado) |
 | **Evento** | Hack Brasil 2026 · trilha *Acesso à educação* · time LumiNextTech |
 
 ---
